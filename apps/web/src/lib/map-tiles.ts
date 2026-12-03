@@ -11,7 +11,8 @@ export function addBaseTileLayer(L: any, map: any) {
 
   if (key) {
     return L.tileLayer(`${CARTO_VOYAGER_URL}?key=${encodeURIComponent(key)}`, {
-      maxZoom: 20,
+      maxNativeZoom: 18,
+      maxZoom: 18,
       attribution: '© OpenStreetMap contributors © CARTO',
     }).addTo(map);
   }

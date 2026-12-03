@@ -10,7 +10,7 @@ TileLayer baseTileLayer() {
     return TileLayer(
       urlTemplate:
           'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${Uri.encodeQueryComponent(key)}',
-      maxNativeZoom: 20,
+      maxNativeZoom: 18,
       userAgentPackageName: 'mx.edu.uteq.hermes',
     );
   }
