@@ -357,11 +357,9 @@ export function IncidentsMap() {
         }
 
         const map = L.map(mapEl.current).setView([bootstrap.lat, bootstrap.lng], 16);
-        // OSM .org bloquea o falla a menudo en producción; CartoCDN es estable.
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          maxZoom: 20,
-          subdomains: 'abcd',
-          attribution: '© OpenStreetMap © CARTO',
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap',
         }).addTo(map);
 
         mapRef.current = map;

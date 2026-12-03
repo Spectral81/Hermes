@@ -622,9 +622,8 @@ class _EventsPageState extends State<EventsPage> {
                           ),
                           children: [
                             TileLayer(
-                              urlTemplate:
-                                  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-                              subdomains: const ['a', 'b', 'c', 'd'],
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              maxNativeZoom: 19,
                               userAgentPackageName: 'mx.edu.uteq.hermes',
                             ),
                             MarkerLayer(

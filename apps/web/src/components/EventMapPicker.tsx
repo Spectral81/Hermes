@@ -36,9 +36,9 @@ export function EventMapPicker({ lat, lng, onChange }: Props) {
           attributionControl: false,
         }).setView([startLat, startLng], 16);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          maxZoom: 20,
-          subdomains: 'abcd',
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap',
         }).addTo(map);
 
         const icon = L.divIcon({

@@ -496,7 +496,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.mobile_flutter',
+                  userAgentPackageName: 'mx.edu.uteq.hermes',
                 ),
                 MarkerLayer(
                   markers: [
