@@ -30,6 +30,7 @@ import { isCampusEventVisibleOnMap } from '@/lib/events';
 import { escapeHtml } from '@/lib/html';
 import { fetchIncidents } from '@/lib/incidents';
 import { loadLeaflet } from '@/lib/leaflet';
+import { addBaseTileLayer } from '@/lib/map-tiles';
 import { createClient } from '@/lib/supabase/client';
 import { CATEGORY } from '@/lib/theme';
 
@@ -357,10 +358,7 @@ export function IncidentsMap() {
         }
 
         const map = L.map(mapEl.current).setView([bootstrap.lat, bootstrap.lng], 16);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '© OpenStreetMap',
-        }).addTo(map);
+        addBaseTileLayer(L, map);
 
         mapRef.current = map;
         layerRef.current = L.layerGroup().addTo(map);

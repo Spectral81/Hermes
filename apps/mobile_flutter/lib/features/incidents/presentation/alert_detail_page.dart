@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import '../../../core/map/base_tile_layer.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -494,10 +495,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                     const InteractionOptions(flags: InteractiveFlag.none),
               ),
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'mx.edu.uteq.hermes',
-                ),
+                baseTileLayer(),
                 MarkerLayer(
                   markers: [
                     Marker(

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { loadLeaflet } from '@/lib/leaflet';
+import { addBaseTileLayer } from '@/lib/map-tiles';
 
 const UTEQ_CENTER: [number, number] = [20.6534, -100.4045];
 
@@ -36,10 +37,7 @@ export function EventMapPicker({ lat, lng, onChange }: Props) {
           attributionControl: false,
         }).setView([startLat, startLng], 16);
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '© OpenStreetMap',
-        }).addTo(map);
+        addBaseTileLayer(L, map);
 
         const icon = L.divIcon({
           className: '',

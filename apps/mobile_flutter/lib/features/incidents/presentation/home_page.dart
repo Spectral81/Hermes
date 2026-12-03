@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/env.dart';
+import '../../../core/map/base_tile_layer.dart';
 import '../../../core/di/repositories.dart';
 import '../../../core/notifications/push_service.dart';
 import '../../../domain/constants.dart';
@@ -252,11 +253,7 @@ class _HomePageState extends State<HomePage> {
               onTap: (_, __) => setState(() => _selected = null),
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                maxNativeZoom: 19,
-                userAgentPackageName: 'mx.edu.uteq.hermes',
-              ),
+              baseTileLayer(),
               if (_hasLocationPermission)
                 MarkerLayer(
                   markers: [

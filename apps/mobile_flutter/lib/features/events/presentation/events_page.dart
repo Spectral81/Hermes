@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/env.dart';
+import '../../../core/map/base_tile_layer.dart';
 import '../../../core/di/repositories.dart';
 import '../../../core/network/api_auth.dart';
 import '../../../domain/models.dart';
@@ -621,11 +622,7 @@ class _EventsPageState extends State<EventsPage> {
                             onTap: (_, p) => setLocal(() => pin = p),
                           ),
                           children: [
-                            TileLayer(
-                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              maxNativeZoom: 19,
-                              userAgentPackageName: 'mx.edu.uteq.hermes',
-                            ),
+                            baseTileLayer(),
                             MarkerLayer(
                               markers: [
                                 Marker(

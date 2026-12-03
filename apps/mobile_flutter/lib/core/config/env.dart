@@ -39,6 +39,9 @@ class AppEnv {
     return null;
   }
 
+  static String get cartoBasemapsKey =>
+      _optional('CARTO_BASEMAPS_KEY', const String.fromEnvironment('CARTO_BASEMAPS_KEY')) ?? '';
+
   static String get firebaseApiKey =>
       _optional('FIREBASE_API_KEY', const String.fromEnvironment('FIREBASE_API_KEY')) ?? '';
 
