@@ -1,6 +1,7 @@
--- Cuentas de prueba, una por rol.
--- Contraseña para TODAS: Hermes2026!
--- Ejecuta este script en Supabase → SQL Editor.
+-- Cuentas de prueba, una por rol (SOLO para entornos de desarrollo).
+-- ANTES de ejecutar: sustituye v_password por una contraseña propia y larga.
+-- No subas la contraseña real al repositorio. En producción usa
+-- supabase/security/rotate_seed_passwords.sql o no crees estas cuentas.
 -- Es idempotente: si el correo ya existe, lo omite.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -9,7 +10,12 @@ DO $$
 DECLARE
   v_user RECORD;
   v_id UUID;
+  v_password TEXT := 'CAMBIAR_ESTA_CONTRASENA';
 BEGIN
+  IF v_password = 'CAMBIAR_ESTA_CONTRASENA' OR length(v_password) < 12 THEN
+    RAISE EXCEPTION 'Define v_password (mínimo 12 caracteres) antes de ejecutar este script.';
+  END IF;
+
   FOR v_user IN
     SELECT * FROM (VALUES
       ('admin@uteq.edu.mx',          '0000000001', 'Admin',    'General',         '4420000001', 'admin_general'),
@@ -42,7 +48,7 @@ BEGIN
       'authenticated',
       'authenticated',
       v_user.email,
-      crypt('Hermes2026!', gen_salt('bf')),
+      crypt(v_password, gen_salt('bf')),
       now(),
       '{"provider":"email","providers":["email"]}',
       jsonb_build_object(

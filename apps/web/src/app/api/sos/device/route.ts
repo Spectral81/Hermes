@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { dispatchIncidentAlerts } from '@/lib/notifications/dispatch-alert';
+import { safeEqual } from '@/lib/security/crypto';
+import { serverError } from '@/lib/security/http';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
 
 const CAMPUS_FALLBACK = { lat: 20.6534, lng: -100.4045 };
 const SOS_COOLDOWN_MS = 30_000;
@@ -12,43 +15,51 @@ function normalizeCode(raw: unknown): string {
     .replace(/\s+/g, '');
 }
 
+function invalidDevice(): NextResponse {
+  return NextResponse.json({ error: 'Dispositivo no autorizado.' }, { status: 401 });
+}
+
 /**
- * Endpoint para ESP32 (pulsera SOS).
+ * Endpoint legado para ESP32 (pulsera SOS). Será reemplazado por credencial por dispositivo del reloj.
  * Auth: header X-Hermes-Device-Key = WEARABLE_SOS_KEY
  * Body: { device_code, lat?, lng? }
+ * Todas las fallas de identificación devuelven el mismo error para no revelar qué códigos existen.
  */
 export async function POST(request: Request) {
   try {
+    const limitedByIp = enforceRateLimits([
+      { rule: RATE_RULES.sosDeviceIp, identifier: getClientIp(request) },
+    ]);
+    if (limitedByIp) return limitedByIp;
+
     const expectedKey = process.env.WEARABLE_SOS_KEY?.trim();
     if (!expectedKey) {
-      return NextResponse.json(
-        { error: 'Falta WEARABLE_SOS_KEY en el servidor.' },
-        { status: 503 },
-      );
+      return NextResponse.json({ error: 'Servicio no disponible.' }, { status: 503 });
     }
 
-    const provided =
-      request.headers.get('X-Hermes-Device-Key')?.trim() ||
-      request.headers.get('x-hermes-device-key')?.trim() ||
-      '';
-    if (!provided || provided !== expectedKey) {
-      return NextResponse.json({ error: 'Clave de dispositivo inválida' }, { status: 401 });
-    }
+    const provided = request.headers.get('x-hermes-device-key')?.trim() ?? '';
+    if (!provided || !safeEqual(provided, expectedKey)) return invalidDevice();
 
-    const body = (await request.json()) as {
-      device_code?: string;
-      lat?: number;
-      lng?: number;
-    };
+    let body: { device_code?: string; lat?: number; lng?: number };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 });
+    }
 
     const deviceCode = normalizeCode(body.device_code);
-    if (!deviceCode) {
-      return NextResponse.json({ error: 'device_code requerido' }, { status: 400 });
-    }
+    if (!/^[A-Z0-9-]{4,32}$/.test(deviceCode)) return invalidDevice();
+
+    const limitedByCode = enforceRateLimits([
+      { rule: RATE_RULES.sosDeviceCode, identifier: deviceCode },
+    ]);
+    if (limitedByCode) return limitedByCode;
 
     let lat = Number(body.lat);
     let lng = Number(body.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    const validCoords =
+      Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    if (!validCoords) {
       lat = CAMPUS_FALLBACK.lat;
       lng = CAMPUS_FALLBACK.lng;
     }
@@ -61,15 +72,7 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (deviceErr) throw new Error(deviceErr.message);
-    if (!device) {
-      return NextResponse.json(
-        { error: 'Pulsera no vinculada. El alumno debe registrar el código en su perfil.' },
-        { status: 404 },
-      );
-    }
-    if (!device.active) {
-      return NextResponse.json({ error: 'Pulsera desactivada' }, { status: 403 });
-    }
+    if (!device || !device.active) return invalidDevice();
 
     if (device.last_sos_at) {
       const elapsed = Date.now() - new Date(device.last_sos_at).getTime();
@@ -83,18 +86,13 @@ export async function POST(request: Request) {
 
     const { data: profile } = await admin
       .from('profiles')
-      .select('id, nombre, apellidos, matricula')
+      .select('id, nombre, apellidos, active')
       .eq('id', device.user_id)
       .maybeSingle();
 
-    if (!profile) {
-      return NextResponse.json({ error: 'Cuenta del alumno no encontrada' }, { status: 404 });
-    }
+    if (!profile || profile.active === false) return invalidDevice();
 
-    const fullName = `${profile.nombre} ${profile.apellidos}`.trim();
-    const description = `SOS desde pulsera (${device.label}). Alumno: ${fullName}${
-      profile.matricula ? ` · ${profile.matricula}` : ''
-    }.`;
+    const description = `SOS desde pulsera (${device.label}).`;
 
     const { data: incident, error: incErr } = await admin
       .from('incidents')
@@ -105,8 +103,9 @@ export async function POST(request: Request) {
         lng,
         created_by: device.user_id,
         status: 'activo',
+        notified_at: new Date().toISOString(),
       })
-      .select('id, type, description, lat, lng, status, created_at, created_by')
+      .select('id')
       .single();
 
     if (incErr) throw new Error(incErr.message);
@@ -125,19 +124,8 @@ export async function POST(request: Request) {
       createdBy: device.user_id,
     }).catch((err) => console.error('[sos/device dispatch]', err));
 
-    return NextResponse.json({
-      ok: true,
-      incident_id: incident.id,
-      user: {
-        id: profile.id,
-        nombre: fullName,
-        matricula: profile.matricula,
-      },
-    });
+    return NextResponse.json({ ok: true, incident_id: incident.id });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al registrar SOS' },
-      { status: 500 },
-    );
+    return serverError('sos:device', e, 'No se pudo registrar el SOS.');
   }
 }

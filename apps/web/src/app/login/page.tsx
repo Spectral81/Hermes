@@ -42,6 +42,10 @@ export default function LoginPage() {
       const result = await res.json();
 
       if (!res.ok) {
+        if (result.code === 'email_not_confirmed') {
+          window.location.href = `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`;
+          return;
+        }
         setError(getAuthErrorMessage(result.error ?? 'Error al iniciar sesión.'));
         setLoading(false);
         return;

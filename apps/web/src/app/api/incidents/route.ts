@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
-import type { CreateIncidentInput } from '@uteq/shared';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { dispatchIncidentAlerts } from '@/lib/notifications/dispatch-alert';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
+import { forbidden, getProfileRole, serverError, unauthorized } from '@/lib/security/http';
+import { parseCreateIncident } from '@/lib/security/validation';
 import { getRequestUser } from '@/lib/supabase/request-auth';
 
 function normalizeIncident(raw: Record<string, unknown>) {
@@ -60,59 +62,65 @@ export async function GET() {
     const incidents = await listIncidentsFromDb();
     return NextResponse.json(incidents);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al cargar reportes.' },
-      { status: 500 },
-    );
+    return serverError('incidents:list', e, 'No se pudieron cargar los reportes.');
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as CreateIncidentInput;
-    const admin = createAdminClient();
     const user = await getRequestUser(request);
+    if (!user) return unauthorized();
 
-    let createdBy = user?.id ?? null;
-    if (!createdBy) {
-      const { data: profile } = await admin
-        .from('profiles')
-        .select('id')
-        .limit(1)
-        .maybeSingle();
-      createdBy = profile?.id ?? null;
+    const limited = enforceRateLimits([
+      { rule: RATE_RULES.incidentCreateUser, identifier: user.id },
+      { rule: RATE_RULES.incidentCreateIp, identifier: getClientIp(request) },
+    ]);
+    if (limited) return limited;
+
+    const role = await getProfileRole(user.id);
+    if (!role) return forbidden('Tu cuenta no está activa.');
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 });
     }
 
-    if (!createdBy) {
-      return NextResponse.json(
-        { error: 'No hay perfiles en la base de datos para asociar el reporte.' },
-        { status: 500 },
-      );
+    const parsed = parseCreateIncident(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+    const input = parsed.value;
 
+    const admin = createAdminClient();
     const { data, error } = await admin
       .from('incidents')
       .insert({
-        type: body.type,
-        description: body.description ?? '',
-        lat: body.lat,
-        lng: body.lng,
-        category: body.category ?? null,
-        severity: body.severity ?? null,
-        created_by: createdBy,
+        type: input.type,
+        description: input.description,
+        lat: input.lat,
+        lng: input.lng,
+        category: input.category ?? null,
+        severity: input.severity ?? null,
+        created_by: user.id,
         status: 'activo',
+        notified_at: new Date().toISOString(),
       })
       .select('*')
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      if (/límite de reportes/i.test(error.message)) {
+        return NextResponse.json({ error: error.message }, { status: 429 });
+      }
+      return serverError('incidents:create', error, 'No se pudo crear el reporte.');
     }
 
     const { data: author } = await admin
       .from('profiles')
       .select('nombre')
-      .eq('id', createdBy)
+      .eq('id', user.id)
       .maybeSingle();
 
     const incident = normalizeIncident({
@@ -122,26 +130,21 @@ export async function POST(request: Request) {
 
     console.info('[dispatch] incident created', {
       incidentId: incident.id,
-      type: body.type,
-      createdBy,
-      lat: body.lat,
-      lng: body.lng,
+      type: input.type,
+      createdBy: user.id,
     });
 
     void dispatchIncidentAlerts({
       incidentId: incident.id,
-      type: body.type,
-      description: body.description ?? '',
-      lat: body.lat,
-      lng: body.lng,
-      createdBy,
+      type: input.type,
+      description: input.description,
+      lat: input.lat,
+      lng: input.lng,
+      createdBy: user.id,
     }).catch((err) => console.error('[dispatchIncidentAlerts]', err));
 
     return NextResponse.json(incident);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al crear reporte.' },
-      { status: 500 },
-    );
+    return serverError('incidents:create', e, 'No se pudo crear el reporte.');
   }
 }

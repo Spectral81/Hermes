@@ -27,6 +27,7 @@ import {
   saveUserLocation,
 } from '@/lib/geolocation';
 import { isCampusEventVisibleOnMap } from '@/lib/events';
+import { escapeHtml } from '@/lib/html';
 import { fetchIncidents } from '@/lib/incidents';
 import { loadLeaflet } from '@/lib/leaflet';
 import { createClient } from '@/lib/supabase/client';
@@ -91,7 +92,7 @@ function eventMarkerIcon(L: any, title: string) {
     <div class="map-emoji-wrap map-emoji-wrap-spy map-emoji-wrap-event">
       <div class="map-emoji-pin" style="border-color:#F59E0B">
         <span class="event-balloon-float">
-          <img class="event-balloon-icon" src="/markers/kermes-icon.png" alt="${title.replace(/"/g, '')}" width="40" height="40" draggable="false" />
+          <img class="event-balloon-icon" src="/markers/kermes-icon.png" alt="${escapeHtml(title)}" width="40" height="40" draggable="false" />
         </span>
       </div>
     </div>`;
@@ -210,7 +211,7 @@ export function IncidentsMap() {
         zIndexOffset: 200,
       });
       marker.bindPopup(
-        `<strong>${ev.title}</strong><br/>${ev.location_label || 'Campus'}<br/><a href="/eventos">Ver evento</a>`,
+        `<strong>${escapeHtml(ev.title)}</strong><br/>${escapeHtml(ev.location_label || 'Campus')}<br/><a href="/eventos">Ver evento</a>`,
       );
       marker.addTo(layer);
     });

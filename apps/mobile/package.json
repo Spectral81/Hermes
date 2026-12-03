@@ -14,7 +14,7 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "^2.1.2",
-    "@supabase/supabase-js": "^2.49.8",
+    "@supabase/supabase-js": "^2.120.0",
     "@uteq/shared": "*",
     "expo": "~54.0.35",
     "expo-constants": "~18.0.13",

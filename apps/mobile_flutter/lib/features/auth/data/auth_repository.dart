@@ -87,7 +87,13 @@ class AuthRepository {
         final payload = e.response?.data;
         final status = e.response?.statusCode;
         if (status == 401) {
+          if (payload is Map && payload['code'] == 'email_not_confirmed') {
+            throw Exception('Confirma tu correo institucional antes de iniciar sesión.');
+          }
           throw Exception('Correo o contraseña incorrectos.');
+        }
+        if (status == 429) {
+          throw Exception('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
         }
         if (status != null && status >= 500) {
           throw Exception('El servidor de autenticación no está disponible. Intenta de nuevo en unos minutos.');
@@ -119,7 +125,8 @@ class AuthRepository {
     }
   }
 
-  Future<void> register(RegisterInput input) async {
+  /// Devuelve true si la cuenta quedó creada pero falta verificar el correo.
+  Future<bool> register(RegisterInput input) async {
     final webApi = _api;
     if (webApi != null) {
       try {
@@ -136,14 +143,21 @@ class AuthRepository {
           throw Exception(toAuthErrorMessage(result['error'] ?? result));
         }
 
+        if (result['needsVerification'] == true) {
+          return true;
+        }
+
         await _supabase.auth.signInWithPassword(
           email: input.email.trim().toLowerCase(),
           password: input.password,
         );
-        return;
+        return false;
       } on DioException catch (e) {
         final payload = e.response?.data;
         final status = e.response?.statusCode;
+        if (status == 429) {
+          throw Exception('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
+        }
         if (status == 409) {
           throw Exception('Esa matrícula o correo ya está registrado.');
         }
@@ -176,20 +190,10 @@ class AuthRepository {
       throw Exception('No se pudo crear la cuenta.');
     }
 
-    final api = _api;
-    if (api != null && signUp.user?.id != null) {
-      final userId = signUp.user!.id;
-      try {
-        await api.confirmRegistration(userId);
-      } catch (_) {
-        // optional
-      }
+    if (signUp.session == null) {
+      return true;
     }
-
-    await _supabase.auth.signInWithPassword(
-      email: input.email.trim().toLowerCase(),
-      password: input.password,
-    );
+    return false;
   }
 
   Future<void> logout() => _supabase.auth.signOut();

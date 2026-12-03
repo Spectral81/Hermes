@@ -8,7 +8,7 @@ import { CloseIcon, LogoutIcon } from '@/components/ui/icons';
 import { ProfileAvatar } from '@/components/ui/ProfileAvatar';
 import { createClient } from '@/lib/supabase/client';
 import { HERMES } from '@/lib/theme';
-import { WearableDevicesPanel } from '@/components/WearableDevicesPanel';
+import { WatchDevicesPanel } from '@/components/WatchDevicesPanel';
 
 const ROLE_LABELS: Record<string, string> = {
   estudiante: 'Estudiante',
@@ -144,7 +144,7 @@ export function ProfileDrawer({ open, onClose }: Props) {
             )}
 
             <div className="profile-drawer-wearable">
-              <WearableDevicesPanel compact />
+              <WatchDevicesPanel compact />
             </div>
 
             <div className="profile-drawer-reports-head">

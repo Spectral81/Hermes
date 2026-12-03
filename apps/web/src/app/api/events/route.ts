@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { serverError } from '@/lib/security/http';
 import type { CreateCampusEventInput, Profile } from '@uteq/shared';
 import { dispatchEventCreatedPush } from '@/lib/notifications/dispatch-event';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -47,10 +48,7 @@ export async function GET() {
 
     return NextResponse.json(list);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al cargar eventos' },
-      { status: 500 },
-    );
+    return serverError('events', e, 'Error al cargar eventos.');
   }
 }
 
@@ -104,7 +102,7 @@ export async function POST(request: Request) {
       .select('*')
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError('events', error);
 
     void dispatchEventCreatedPush({
       eventId: data.id,
@@ -114,9 +112,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json(data);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al crear evento' },
-      { status: 500 },
-    );
+    return serverError('events', e, 'Error al crear evento.');
   }
 }

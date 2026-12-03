@@ -61,24 +61,6 @@ export async function registerViaWebApi(
   return { ok: true, autoLogin: result?.autoLogin, email: result?.email };
 }
 
-export async function confirmRegistrationViaWebApi(
-  baseUrl: string,
-  userId: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const res = await fetch(`${baseUrl}/api/auth/confirm-registration`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId }),
-  });
-
-  const result = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: result?.error ?? 'No se pudo confirmar el registro.' };
-  }
-
-  return { ok: true };
-}
-
 export async function loginViaWebApi(
   baseUrl: string,
   input: { email: string; password: string },

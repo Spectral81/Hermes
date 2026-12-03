@@ -66,9 +66,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
     setState(() => _loading = true);
     try {
-      await authRepository.register(input);
+      final needsVerification = await authRepository.register(input);
       if (!mounted) return;
-      context.go('/app/home');
+      context.go(needsVerification ? '/auth/verify' : '/app/home');
     } catch (e) {
       setState(() => _error = toAuthErrorMessage(e));
     } finally {

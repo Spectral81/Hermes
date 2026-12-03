@@ -21,7 +21,7 @@ const char* WIFI_PASS = "TU_PASSWORD";
 const char* DEVICE_CODE = "HMS-A1B2";
 
 // --- Igual a WEARABLE_SOS_KEY en .env.local ---
-const char* SOS_KEY = "hermes-sos-dev-local";
+const char* SOS_KEY = "PEGA_AQUI_WEARABLE_SOS_KEY";
 
 // --- LOCAL: usa http + IP de tu PC (ej. 192.168.1.68) ---
 // --- PRODUCCIÓN: https://web-production-10a1.up.railway.app/api/sos/device ---
@@ -29,7 +29,7 @@ const char* API_URL = "http://192.168.1.68:3000/api/sos/device";
 
 // Google Geolocation API (WiFi). Vacío = centro del campus.
 // Actívala en Google Cloud: APIs → Geolocation API → crear clave.
-const char* GEO_API_KEY = "AIzaSyDgPGz0IwKlle-h5rc1hUdaPwKVpsdjwhc";
+const char* GEO_API_KEY = "";
 
 const float CAMPUS_LAT = 20.6534;
 const float CAMPUS_LNG = -100.4045;

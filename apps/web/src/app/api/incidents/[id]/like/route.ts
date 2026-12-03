@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
+import { claimIncidentNotification } from '@/lib/notifications/claim';
 import { dispatchVerifiedPush } from '@/lib/notifications/dispatch-push';
+import { serverError } from '@/lib/security/http';
+import { isUuid } from '@/lib/security/validation';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 function extractBearerToken(request: Request): string | null {
@@ -34,6 +38,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: 'Reporte inválido.' }, { status: 400 });
+  }
 
   try {
     const supabase = await getUserSupabase(request);
@@ -50,7 +57,7 @@ export async function POST(
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError('incidents:like', error, 'No se pudo registrar tu voto.');
     }
 
     const row = (Array.isArray(rpcRows) ? rpcRows[0] : rpcRows) as {
@@ -66,20 +73,30 @@ export async function POST(
     const verifiedNow = row?.verified_now ?? false;
 
     if (verifiedNow) {
-      const { data: incident } = await supabase
-        .from('incidents')
-        .select('type, description, lat, lng')
-        .eq('id', id)
-        .maybeSingle();
+      const admin = createAdminClient();
+      const claimed = await claimIncidentNotification(admin, id, 'verified_notified_at').catch(
+        (e) => {
+          console.error('[like] claim', e);
+          return false;
+        },
+      );
 
-      if (incident) {
-        void dispatchVerifiedPush({
-          incidentId: id,
-          type: incident.type,
-          description: incident.description ?? '',
-          lat: incident.lat,
-          lng: incident.lng,
-        }).catch((e) => console.error('[push/verified]', e));
+      if (claimed) {
+        const { data: incident } = await admin
+          .from('incidents')
+          .select('type, description, lat, lng')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (incident) {
+          void dispatchVerifiedPush({
+            incidentId: id,
+            type: incident.type,
+            description: incident.description ?? '',
+            lat: incident.lat,
+            lng: incident.lng,
+          }).catch((e) => console.error('[push/verified]', e));
+        }
       }
     }
 
@@ -90,9 +107,6 @@ export async function POST(
       verified_now: verifiedNow,
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al votar.' },
-      { status: 500 },
-    );
+    return serverError('incidents:like', e, 'No se pudo registrar tu voto.');
   }
 }

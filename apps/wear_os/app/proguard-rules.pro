@@ -1,0 +1,1 @@
+-keep class mx.edu.uteq.hermes.wear.** { *; }

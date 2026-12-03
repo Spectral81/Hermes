@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { serverError } from '@/lib/security/http';
 import type { Profile, VendorApplicationStatus } from '@uteq/shared';
 import { dispatchApplicationAcceptedPush } from '@/lib/notifications/dispatch-event';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -45,7 +46,7 @@ export async function PATCH(
       .select('*')
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError('events/id/applications/appId', error);
 
     if (body.status === 'aceptado' && data) {
       const { data: event } = await admin
@@ -64,9 +65,6 @@ export async function PATCH(
 
     return NextResponse.json(data);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al revisar solicitud' },
-      { status: 500 },
-    );
+    return serverError('events/id/applications/appId', e, 'Error al revisar solicitud.');
   }
 }

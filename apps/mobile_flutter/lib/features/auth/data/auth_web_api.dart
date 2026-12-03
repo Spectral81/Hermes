@@ -23,13 +23,4 @@ class AuthWebApi {
     );
     return Map<String, dynamic>.from(res.data as Map);
   }
-
-  Future<Map<String, dynamic>> confirmRegistration(String userId) async {
-    final res = await _dio.post(
-      '/api/auth/confirm-registration',
-      data: {'userId': userId},
-      options: Options(contentType: Headers.jsonContentType),
-    );
-    return Map<String, dynamic>.from(res.data as Map);
-  }
 }

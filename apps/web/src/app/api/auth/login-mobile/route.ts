@@ -1,8 +1,14 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { validateLogin } from '@uteq/shared';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
 
 export async function POST(request: Request) {
+  const limitedByIp = enforceRateLimits([
+    { rule: RATE_RULES.loginIp, identifier: getClientIp(request) },
+  ]);
+  if (limitedByIp) return limitedByIp;
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
@@ -23,6 +29,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
+  const limitedByEmail = enforceRateLimits([
+    { rule: RATE_RULES.loginEmail, identifier: email!.trim().toLowerCase() },
+  ]);
+  if (limitedByEmail) return limitedByEmail;
+
   const supabase = createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -34,6 +45,13 @@ export async function POST(request: Request) {
 
   if (error) {
     return NextResponse.json({ error: error.message, code: error.code }, { status: 401 });
+  }
+
+  if (data.user && !data.user.email_confirmed_at) {
+    return NextResponse.json(
+      { error: 'Email not confirmed', code: 'email_not_confirmed' },
+      { status: 401 },
+    );
   }
 
   if (!data.session) {

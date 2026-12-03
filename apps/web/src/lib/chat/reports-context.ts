@@ -17,6 +17,19 @@ export type ReportsChatContext = {
   latestPin: ReportsChatMapPin | null;
 };
 
+/**
+ * Las descripciones las escribe cualquier usuario: se tratan como datos no confiables.
+ * Se aplanan a una línea, se eliminan comillas y delimitadores y se recortan.
+ */
+function sanitizeForPrompt(value: string | null | undefined): string {
+  return (value ?? '')
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/["`<>{}\[\]\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
 /** Contexto de reportes para el chatbot (mismo espíritu que mi-agente-ia/server.js). */
 export async function obtenerContextoReportes(): Promise<ReportsChatContext> {
   const admin = createAdminClient();
@@ -77,9 +90,9 @@ export async function obtenerContextoReportes(): Promise<ReportsChatContext> {
       .slice(0, 20)
       .map((r) => {
         const tipo = INCIDENT_LABELS[r.type as IncidentType] ?? r.type;
-        const desc = (r.description ?? '').trim().slice(0, 120) || 'Sin descripción';
+        const desc = sanitizeForPrompt(r.description) || 'Sin descripción';
         const lugar = describeCampusLocation(Number(r.lat), Number(r.lng));
-        return `- ${tipo} [${r.status}] ${r.created_at} · ${lugar}: ${desc}`;
+        return `- ${tipo} [${r.status}] ${r.created_at} · ${lugar} · descripción_del_usuario="${desc}"`;
       })
       .join('\n') || 'Sin reportes recientes';
 

@@ -201,7 +201,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final token = Supabase.instance.client.auth.currentSession?.accessToken;
       final dio = Dio(BaseOptions(baseUrl: baseUrl));
       final res = await dio.get(
-        '/api/wearables',
+        '/api/watch/devices',
         options: Options(headers: token != null ? {'Authorization': 'Bearer $token'} : {}),
       );
       final list = (res.data as List?) ?? [];
@@ -211,8 +211,8 @@ class _ProfilePageState extends State<ProfilePage> {
         items.add(
           _WearableItem(
             id: '${raw['id']}',
-            code: '${raw['device_code']}',
-            label: '${raw['label'] ?? 'Pulsera SOS'}',
+            code: _watchSubtitle(raw),
+            label: '${raw['label'] ?? 'Reloj HERMES'}',
           ),
         );
       }
@@ -220,6 +220,14 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (_) {
       if (mounted) setState(() => _wearables = []);
     }
+  }
+
+  String _watchSubtitle(Map raw) {
+    final linked = DateTime.tryParse('${raw['linked_at'] ?? ''}')?.toLocal();
+    if (linked == null) return 'Vinculado';
+    final d = linked.day.toString().padLeft(2, '0');
+    final m = linked.month.toString().padLeft(2, '0');
+    return 'Vinculado el $d/$m/${linked.year}';
   }
 
   Future<void> _pairWearable() async {
@@ -232,16 +240,15 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     final codeCtrl = TextEditingController();
-    final labelCtrl = TextEditingController(text: 'Pulsera SOS');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Vincular pulsera'),
+        title: const Text('Vincular reloj'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Escribe el código del ESP32 (etiqueta o firmware).',
+              'Abre HERMES en tu reloj y escribe el código que aparece (dura 10 minutos).',
               style: TextStyle(fontSize: 13, color: _kMuted),
             ),
             const SizedBox(height: 12),
@@ -250,15 +257,7 @@ class _ProfilePageState extends State<ProfilePage> {
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                 labelText: 'Código',
-                hintText: 'HMS-A1B2',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: labelCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nombre',
+                hintText: 'HMS-4F2K',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -279,8 +278,8 @@ class _ProfilePageState extends State<ProfilePage> {
       final token = Supabase.instance.client.auth.currentSession?.accessToken;
       final dio = Dio(BaseOptions(baseUrl: baseUrl));
       await dio.post(
-        '/api/wearables',
-        data: {'device_code': code, 'label': labelCtrl.text.trim()},
+        '/api/watch/pair/confirm',
+        data: {'code': code},
         options: Options(
           headers: {
             if (token != null) 'Authorization': 'Bearer $token',
@@ -291,7 +290,7 @@ class _ProfilePageState extends State<ProfilePage> {
       await _loadWearables();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Pulsera $code vinculada')),
+        const SnackBar(content: Text('Reloj vinculado. En unos segundos el reloj mostrará Listo.')),
       );
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -308,7 +307,7 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Desvincular'),
-        content: const Text('¿Quitar esta pulsera de tu cuenta?'),
+        content: const Text('¿Desvincular este reloj? Dejará de poder enviar SOS.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sí')),
@@ -320,7 +319,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final token = Supabase.instance.client.auth.currentSession?.accessToken;
       final dio = Dio(BaseOptions(baseUrl: baseUrl));
       await dio.delete(
-        '/api/wearables/$id',
+        '/api/watch/devices/$id',
         options: Options(headers: token != null ? {'Authorization': 'Bearer $token'} : {}),
       );
       await _loadWearables();
@@ -418,7 +417,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ...mine.take(3).map(_reportCard),
                 const SizedBox(height: 24),
                 _sectionHeader(
-                  'Pulsera SOS',
+                  'Reloj SOS (Wear OS)',
                   action: 'Vincular',
                   onAction: _pairWearable,
                 ),
@@ -433,7 +432,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       border: Border.all(color: _kBorder),
                     ),
                     child: const Text(
-                      'Aún no hay pulsera vinculada. Usa el código del ESP32.',
+                      'Aún no hay reloj vinculado. Abre HERMES en tu reloj y usa el código.',
                       style: TextStyle(color: _kMuted, fontSize: 13),
                     ),
                   )
@@ -468,7 +467,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           TextButton(
                             onPressed: () => _unlinkWearable(w.id),
-                            child: const Text('Quitar'),
+                            child: const Text('Desvincular'),
                           ),
                         ],
                       ),

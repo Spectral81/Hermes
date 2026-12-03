@@ -1,19 +1,24 @@
 import { NextResponse } from 'next/server';
 import { isUteqEmail } from '@uteq/shared';
 import { sendPasswordResetEmail } from '@/lib/auth/auth-email';
+import { getSafeRequestOrigin } from '@/lib/config';
 import { isBrevoConfigured } from '@/lib/notifications/brevo';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
 
-function requestOrigin(request: Request): string | undefined {
-  const host = request.headers.get('x-forwarded-host');
-  const proto = request.headers.get('x-forwarded-proto') ?? 'https';
-  if (host) return `${proto}://${host.split(',')[0].trim()}`;
-  return new URL(request.url).origin;
-}
+const GENERIC_OK = {
+  ok: true,
+  message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
+};
 
 export async function POST(request: Request) {
+  const limitedByIp = enforceRateLimits([
+    { rule: RATE_RULES.forgotPasswordIp, identifier: getClientIp(request) },
+  ]);
+  if (limitedByIp) return limitedByIp;
+
   if (!isBrevoConfigured()) {
     return NextResponse.json(
-      { error: 'Correo no configurado. Agrega BREVO_API_KEY y BREVO_FROM_EMAIL en Railway.' },
+      { error: 'El envío de correo no está disponible por ahora.' },
       { status: 503 },
     );
   }
@@ -25,7 +30,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 });
   }
 
-  const email = String((body as { email?: string }).email ?? '').trim().toLowerCase();
+  const rawEmail = (body as { email?: unknown } | null)?.email;
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
   if (!email) {
     return NextResponse.json({ error: 'El correo es obligatorio.' }, { status: 400 });
   }
@@ -34,20 +40,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Usa tu correo institucional @uteq.edu.mx.' }, { status: 400 });
   }
 
-  const origin = requestOrigin(request);
-  const result = await sendPasswordResetEmail({ to: email, requestOrigin: origin });
+  const limitedByEmail = enforceRateLimits([
+    { rule: RATE_RULES.forgotPasswordEmail, identifier: email },
+  ]);
+  if (limitedByEmail) return limitedByEmail;
+
+  const result = await sendPasswordResetEmail({
+    to: email,
+    requestOrigin: getSafeRequestOrigin(request),
+  });
 
   if (!result.ok) {
+    // Misma respuesta exista o no la cuenta, para no revelar qué correos están registrados.
     console.error('[forgot-password]', email, result.error);
-    return NextResponse.json(
-      { error: result.error ?? 'No se pudo enviar el correo.' },
-      { status: 500 },
-    );
   }
 
-  return NextResponse.json({
-    ok: true,
-    messageId: result.messageId ?? null,
-    message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
-  });
+  return NextResponse.json(GENERIC_OK);
 }

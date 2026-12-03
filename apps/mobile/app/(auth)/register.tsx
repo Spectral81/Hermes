@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUteqEmail, toAuthErrorMessage, validateRegister } from '@uteq/shared';
 import { supabase } from '@/lib/supabase';
 import {
-  confirmRegistrationViaWebApi,
   getWebApiUrl,
   registerViaWebApi,
 } from '@/lib/web-api';
@@ -117,19 +117,12 @@ export default function RegisterScreen() {
         return;
       }
 
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password: form.password,
-      });
-
-      if (signInError) {
-        setError(toAuthErrorMessage(signInError, 'No se pudo iniciar sesión tras el registro.'));
-        setLoading(false);
-        return;
-      }
-
-      router.replace('/(app)/(tabs)/home');
       setLoading(false);
+      Alert.alert(
+        'Verifica tu correo',
+        `Enviamos un enlace de verificación a ${email}. Confírmalo y luego inicia sesión.`,
+      );
+      router.replace('/(auth)/login');
       return;
     }
 
@@ -152,28 +145,16 @@ export default function RegisterScreen() {
       return;
     }
 
-    if (data.user?.id) {
-      const fallbackWebUrl = 'https://web-production-10a1.up.railway.app';
-      await confirmRegistrationViaWebApi(fallbackWebUrl, data.user.id);
-    }
-
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password: form.password,
-    });
-
-    if (signInError) {
-      setError(
-        toAuthErrorMessage(
-          signInError,
-          'Cuenta creada. Si no puedes entrar, confirma el correo en Supabase o inicia sesión.',
-        ),
-      );
-      setLoading(false);
+    setLoading(false);
+    if (data.session) {
+      router.replace('/(app)/(tabs)/home');
       return;
     }
-
-    router.replace('/(app)/(tabs)/home');
+    Alert.alert(
+      'Verifica tu correo',
+      `Enviamos un enlace de verificación a ${email}. Confírmalo y luego inicia sesión.`,
+    );
+    router.replace('/(auth)/login');
   }
 
   return (

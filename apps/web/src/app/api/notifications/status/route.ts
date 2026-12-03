@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAdminGeneral, serverError } from '@/lib/security/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isFcmConfigured } from '@/lib/notifications/fcm';
 import {
@@ -8,7 +9,10 @@ import {
 } from '@/lib/notifications/whatsapp';
 
 /** Diagnóstico: FCM / WhatsApp SOS / teléfonos (sin exponer secretos). */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAdminGeneral(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const admin = createAdminClient();
     const { count, error } = await admin
@@ -66,9 +70,6 @@ export async function GET() {
       hint,
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error de diagnóstico' },
-      { status: 500 },
-    );
+    return serverError('notifications:status', e, 'Error de diagnóstico.');
   }
 }

@@ -12,3 +12,9 @@ Thumbs.db
 .turbo/
 coverage/
 *.tsbuildinfo
+
+# Firma de Android
+key.properties
+*.jks
+*.keystore
+google-services.json

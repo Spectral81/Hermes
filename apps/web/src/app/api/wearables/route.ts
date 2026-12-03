@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { serverError } from '@/lib/security/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getRequestUser } from '@/lib/supabase/request-auth';
 
@@ -24,10 +25,7 @@ export async function GET(request: Request) {
     if (error) throw new Error(error.message);
     return NextResponse.json(data ?? []);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al listar pulseras' },
-      { status: 500 },
-    );
+    return serverError('wearables', e, 'Error al listar pulseras.');
   }
 }
 
@@ -81,9 +79,6 @@ export async function POST(request: Request) {
     if (error) throw new Error(error.message);
     return NextResponse.json(data, { status: 201 });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al vincular pulsera' },
-      { status: 500 },
-    );
+    return serverError('wearables', e, 'Error al vincular pulsera.');
   }
 }

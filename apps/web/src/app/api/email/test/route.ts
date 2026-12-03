@@ -3,12 +3,13 @@ import { isUteqEmail } from '@uteq/shared';
 import { getBrevoStatus, isBrevoConfigured, sendBrevoEmail } from '@/lib/notifications/brevo';
 import { buildWelcomeEmailHtml } from '@/lib/notifications/email-templates';
 import { getPublicAppUrl } from '@/lib/config';
+import { safeEqual } from '@/lib/security/crypto';
 
 export async function POST(request: Request) {
   const secret = process.env.EMAIL_TEST_SECRET?.trim();
   const headerSecret = request.headers.get('x-email-test-secret')?.trim();
 
-  if (!secret || headerSecret !== secret) {
+  if (!secret || !headerSecret || !safeEqual(headerSecret, secret)) {
     return NextResponse.json({ error: 'No autorizado.' }, { status: 401 });
   }
 

@@ -9,48 +9,52 @@ export interface RegistrationAvailability {
   matriculaMessage: string | null;
 }
 
-async function findAuthUserByEmail(admin: SupabaseClient, email: string): Promise<User | null> {
-  const target = email.trim().toLowerCase();
-  let page = 1;
+type ProfileRef = { id: string; email: string; matricula: string };
 
-  while (page <= 10) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-    if (error) throw new Error(error.message);
-
-    const match = data.users.find((u) => u.email?.trim().toLowerCase() === target);
-    if (match) return match;
-
-    if (data.users.length < 200) break;
-    page += 1;
-  }
-
-  return null;
-}
-
-async function isAuthUserActive(admin: SupabaseClient, userId: string): Promise<boolean> {
+async function getAuthUser(admin: SupabaseClient, userId: string): Promise<User | null> {
   const { data, error } = await admin.auth.admin.getUserById(userId);
-  return !error && Boolean(data.user);
+  if (error || !data.user) return null;
+  return data.user;
 }
 
-async function getProfileByEmail(admin: SupabaseClient, email: string) {
+async function getProfileByEmail(admin: SupabaseClient, email: string): Promise<ProfileRef | null> {
   const { data } = await admin
     .from('profiles')
     .select('id, email, matricula')
     .eq('email', email.trim().toLowerCase())
     .maybeSingle();
-  return data;
+  return (data as ProfileRef | null) ?? null;
 }
 
-async function getProfileByMatricula(admin: SupabaseClient, matricula: string) {
+async function getProfileByMatricula(
+  admin: SupabaseClient,
+  matricula: string,
+): Promise<ProfileRef | null> {
   const { data } = await admin
     .from('profiles')
     .select('id, email, matricula')
     .eq('matricula', matricula.trim())
     .maybeSingle();
-  return data;
+  return (data as ProfileRef | null) ?? null;
 }
 
-/** Consulta en vivo contra Supabase (auth + profiles). */
+/**
+ * Una cuenta "ocupa" el correo/matrícula solo si su correo ya fue verificado.
+ * Las cuentas sin verificar se reemplazan al registrarse de nuevo, para que nadie
+ * pueda bloquear el correo de otra persona registrándolo sin confirmarlo.
+ */
+async function resolveOccupant(
+  admin: SupabaseClient,
+  profile: ProfileRef | null,
+): Promise<{ occupied: boolean; unverifiedUserId: string | null }> {
+  if (!profile) return { occupied: false, unverifiedUserId: null };
+  const authUser = await getAuthUser(admin, profile.id);
+  if (!authUser) return { occupied: false, unverifiedUserId: null };
+  if (authUser.email_confirmed_at) return { occupied: true, unverifiedUserId: null };
+  return { occupied: false, unverifiedUserId: authUser.id };
+}
+
+/** Consulta de disponibilidad (solo perfiles; sin recorrer la lista de usuarios de Auth). */
 export async function checkRegistrationAvailability(
   email: string,
   matricula: string,
@@ -58,15 +62,15 @@ export async function checkRegistrationAvailability(
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedMatricula = matricula.trim();
 
-  if (!normalizedEmail && !normalizedMatricula) {
-    return {
-      emailAvailable: true,
-      matriculaAvailable: true,
-      canRegister: false,
-      emailMessage: null,
-      matriculaMessage: null,
-    };
-  }
+  const none: RegistrationAvailability = {
+    emailAvailable: true,
+    matriculaAvailable: true,
+    canRegister: false,
+    emailMessage: null,
+    matriculaMessage: null,
+  };
+
+  if (!normalizedEmail && !normalizedMatricula) return none;
 
   try {
     const admin = createAdminClient();
@@ -77,35 +81,21 @@ export async function checkRegistrationAvailability(
     let matriculaMessage: string | null = null;
 
     if (normalizedEmail) {
-      const authUser = await findAuthUserByEmail(admin, normalizedEmail);
-      const profileByEmail = await getProfileByEmail(admin, normalizedEmail);
-
-      if (authUser && profileByEmail && authUser.id === profileByEmail.id) {
+      const occupant = await resolveOccupant(admin, await getProfileByEmail(admin, normalizedEmail));
+      if (occupant.occupied) {
         emailAvailable = false;
         emailMessage = 'Este correo ya está registrado. Inicia sesión.';
-      } else if (authUser && !profileByEmail) {
-        emailMessage = 'Detectamos un registro incompleto; al registrarte se liberará.';
-      } else if (!authUser && profileByEmail) {
-        emailMessage = 'Perfil anterior sin cuenta activa; puedes registrarte.';
       }
     }
 
     if (normalizedMatricula) {
-      const profileByMatricula = await getProfileByMatricula(admin, normalizedMatricula);
-
-      if (profileByMatricula) {
-        const active = await isAuthUserActive(admin, profileByMatricula.id);
-        if (active) {
-          if (profileByMatricula.email === normalizedEmail || !normalizedEmail) {
-            matriculaAvailable = false;
-            matriculaMessage = 'Esta matrícula ya está registrada.';
-          } else {
-            matriculaAvailable = false;
-            matriculaMessage = 'Esta matrícula ya está registrada con otro correo.';
-          }
-        } else {
-          matriculaMessage = 'Matrícula de registro anterior; puedes usarla de nuevo.';
-        }
+      const occupant = await resolveOccupant(
+        admin,
+        await getProfileByMatricula(admin, normalizedMatricula),
+      );
+      if (occupant.occupied) {
+        matriculaAvailable = false;
+        matriculaMessage = 'Esta matrícula ya está registrada.';
       }
     }
 
@@ -116,18 +106,13 @@ export async function checkRegistrationAvailability(
       emailMessage,
       matriculaMessage,
     };
-  } catch {
-    return {
-      emailAvailable: true,
-      matriculaAvailable: true,
-      canRegister: true,
-      emailMessage: null,
-      matriculaMessage: null,
-    };
+  } catch (e) {
+    console.error('[checkRegistrationAvailability]', e);
+    return { ...none, canRegister: true };
   }
 }
 
-/** Elimina restos huérfanos antes de crear la cuenta. */
+/** Libera registros sin verificar y rechaza correos/matrículas ya verificados. */
 export async function prepareRegistrationSlots(
   email: string,
   matricula: string,
@@ -139,45 +124,40 @@ export async function prepareRegistrationSlots(
   try {
     admin = createAdminClient();
   } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof Error ? e.message : 'Falta SUPABASE_SERVICE_ROLE_KEY en Railway.',
-      status: 503,
-    };
+    console.error('[prepareRegistrationSlots] admin client', e);
+    return { ok: false, error: 'El registro no está disponible por ahora.', status: 503 };
   }
 
-  const authUser = await findAuthUserByEmail(admin, normalizedEmail);
-  const profileByEmail = await getProfileByEmail(admin, normalizedEmail);
-  const profileByMatricula = await getProfileByMatricula(admin, normalizedMatricula);
-
-  if (authUser && profileByEmail && authUser.id === profileByEmail.id) {
-    return {
-      ok: false,
-      error: 'Este correo ya está registrado. Inicia sesión.',
-      status: 409,
-    };
+  const byEmail = await resolveOccupant(admin, await getProfileByEmail(admin, normalizedEmail));
+  if (byEmail.occupied) {
+    return { ok: false, error: 'Este correo ya está registrado. Inicia sesión.', status: 409 };
   }
 
-  if (profileByMatricula) {
-    const matriculaActive = await isAuthUserActive(admin, profileByMatricula.id);
-    if (matriculaActive && profileByMatricula.email !== normalizedEmail) {
-      return {
-        ok: false,
-        error: 'Esta matrícula ya está registrada con otro correo.',
-        status: 409,
-      };
+  const byMatricula = await resolveOccupant(
+    admin,
+    await getProfileByMatricula(admin, normalizedMatricula),
+  );
+  if (byMatricula.occupied) {
+    return { ok: false, error: 'Esta matrícula ya está registrada.', status: 409 };
+  }
+
+  const staleIds = new Set(
+    [byEmail.unverifiedUserId, byMatricula.unverifiedUserId].filter((id): id is string =>
+      Boolean(id),
+    ),
+  );
+  for (const id of staleIds) {
+    await admin.auth.admin.deleteUser(id);
+  }
+
+  // Perfiles huérfanos (sin usuario en Auth) bloquearían los índices únicos.
+  for (const profile of [
+    await getProfileByEmail(admin, normalizedEmail),
+    await getProfileByMatricula(admin, normalizedMatricula),
+  ]) {
+    if (profile && !(await getAuthUser(admin, profile.id))) {
+      await admin.from('profiles').delete().eq('id', profile.id);
     }
-    if (!matriculaActive || profileByMatricula.email === normalizedEmail) {
-      await admin.from('profiles').delete().eq('id', profileByMatricula.id);
-    }
-  }
-
-  if (authUser && !profileByEmail) {
-    await admin.auth.admin.deleteUser(authUser.id);
-  }
-
-  if (profileByEmail && !authUser) {
-    await admin.from('profiles').delete().eq('id', profileByEmail.id);
   }
 
   return { ok: true };
@@ -197,7 +177,7 @@ export async function createAuthUserWithAdmin(
   return admin.auth.admin.createUser({
     email: input.email.trim().toLowerCase(),
     password: input.password,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: {
       matricula: input.matricula.trim(),
       nombre: input.nombre.trim(),

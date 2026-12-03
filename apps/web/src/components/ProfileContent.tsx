@@ -10,7 +10,7 @@ import { HButton } from '@/components/ui/HButton';
 import { LogoutIcon } from '@/components/ui/icons';
 import { createClient } from '@/lib/supabase/client';
 import { HERMES } from '@/lib/theme';
-import { WearableDevicesPanel } from '@/components/WearableDevicesPanel';
+import { WatchDevicesPanel } from '@/components/WatchDevicesPanel';
 
 const ROLE_LABELS: Record<string, string> = {
   estudiante: 'Estudiante',
@@ -167,7 +167,7 @@ export function ProfileContent() {
         )}
 
         <section className="profile-panel">
-          <WearableDevicesPanel />
+          <WatchDevicesPanel />
         </section>
 
         {privilegedRole && (

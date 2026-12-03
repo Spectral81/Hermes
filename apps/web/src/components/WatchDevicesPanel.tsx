@@ -3,13 +3,13 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 
-type Wearable = {
+type Watch = {
   id: string;
-  device_code: string;
   label: string;
-  active: boolean;
+  model: string | null;
+  linked_at: string;
+  last_seen_at: string | null;
   last_sos_at: string | null;
-  created_at: string;
 };
 
 async function authHeaders(): Promise<HeadersInit> {
@@ -21,10 +21,14 @@ async function authHeaders(): Promise<HeadersInit> {
     : { 'Content-Type': 'application/json' };
 }
 
-export function WearableDevicesPanel({ compact = false }: { compact?: boolean }) {
-  const [items, setItems] = useState<Wearable[]>([]);
+function formatDate(value: string | null): string {
+  if (!value) return 'Nunca';
+  return new Date(value).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function WatchDevicesPanel({ compact = false }: { compact?: boolean }) {
+  const [items, setItems] = useState<Watch[]>([]);
   const [code, setCode] = useState('');
-  const [label, setLabel] = useState('Pulsera SOS');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +38,9 @@ export function WearableDevicesPanel({ compact = false }: { compact?: boolean })
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/wearables', { headers: await authHeaders() });
+      const res = await fetch('/api/watch/devices', { headers: await authHeaders() });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las pulseras');
+      if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los relojes');
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al cargar');
@@ -55,15 +59,15 @@ export function WearableDevicesPanel({ compact = false }: { compact?: boolean })
     setError(null);
     setOkMsg(null);
     try {
-      const res = await fetch('/api/wearables', {
+      const res = await fetch('/api/watch/pair/confirm', {
         method: 'POST',
         headers: await authHeaders(),
-        body: JSON.stringify({ device_code: code, label }),
+        body: JSON.stringify({ code }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo vincular');
       setCode('');
-      setOkMsg(`Pulsera ${data.device_code} vinculada.`);
+      setOkMsg(`${data.label} vinculado. El reloj mostrará «Listo» en unos segundos.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al vincular');
@@ -73,15 +77,17 @@ export function WearableDevicesPanel({ compact = false }: { compact?: boolean })
   }
 
   async function onUnlink(id: string) {
-    if (!window.confirm('¿Desvincular esta pulsera?')) return;
+    if (!window.confirm('¿Desvincular este reloj? Dejará de poder enviar SOS.')) return;
     setError(null);
+    setOkMsg(null);
     try {
-      const res = await fetch(`/api/wearables/${id}`, {
+      const res = await fetch(`/api/watch/devices/${id}`, {
         method: 'DELETE',
         headers: await authHeaders(),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo desvincular');
+      setOkMsg('Reloj desvinculado.');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al desvincular');
@@ -91,27 +97,29 @@ export function WearableDevicesPanel({ compact = false }: { compact?: boolean })
   return (
     <section className={`wearable-panel${compact ? ' wearable-panel-compact' : ''}`}>
       <div className="wearable-panel-head">
-        <h3>Pulsera SOS</h3>
+        <h3>Reloj HERMES (Wear OS)</h3>
         <p>
-          Escribe el código de tu ESP32 (el de la etiqueta o el del programa). Así sabremos quién
-          envió la emergencia.
+          Abre la app HERMES en tu reloj: mostrará un código como HMS-4F2K. Escríbelo aquí para
+          vincularlo a tu cuenta. El código dura 10 minutos.
         </p>
       </div>
 
       {loading ? (
         <p className="wearable-muted">Cargando…</p>
       ) : items.length === 0 ? (
-        <p className="wearable-muted">Aún no tienes pulsera vinculada.</p>
+        <p className="wearable-muted">Aún no tienes un reloj vinculado.</p>
       ) : (
         <ul className="wearable-list">
           {items.map((w) => (
             <li key={w.id}>
               <div>
                 <strong>{w.label}</strong>
-                <span>{w.device_code}</span>
+                <span>
+                  Vinculado: {formatDate(w.linked_at)} · Último SOS: {formatDate(w.last_sos_at)}
+                </span>
               </div>
               <button type="button" onClick={() => void onUnlink(w.id)}>
-                Quitar
+                Desvincular
               </button>
             </li>
           ))}
@@ -122,20 +130,14 @@ export function WearableDevicesPanel({ compact = false }: { compact?: boolean })
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="Código ej. HMS-A1B2"
-          maxLength={32}
+          placeholder="Código del reloj, ej. HMS-4F2K"
+          maxLength={9}
           required
-          aria-label="Código de pulsera"
+          autoComplete="off"
+          aria-label="Código de vinculación del reloj"
         />
-        <input
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="Nombre (opcional)"
-          maxLength={60}
-          aria-label="Nombre de la pulsera"
-        />
-        <button type="submit" disabled={saving || !code.trim()}>
-          {saving ? 'Vinculando…' : 'Vincular'}
+        <button type="submit" disabled={saving || code.trim().length < 4}>
+          {saving ? 'Vinculando…' : 'Vincular reloj'}
         </button>
       </form>
 

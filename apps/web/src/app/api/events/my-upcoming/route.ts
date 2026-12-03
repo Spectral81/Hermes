@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { serverError } from '@/lib/security/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getRequestUser } from '@/lib/supabase/request-auth';
 
@@ -56,9 +57,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json(list);
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : 'Error al cargar eventos' },
-      { status: 500 },
-    );
+    return serverError('events/my-upcoming', e, 'Error al cargar eventos.');
   }
 }
