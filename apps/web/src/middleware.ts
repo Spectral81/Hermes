@@ -1,5 +1,6 @@
 import { createServerClient, type SetAllCookies } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 const PROTECTED_PREFIXES = ['/mapa', '/dashboard', '/eventos', '/perfil', '/mis-reportes', '/asistente'];
 const PRIVILEGED_ROLES = new Set([
@@ -13,6 +14,41 @@ function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
+}
+
+function redirectKeepingSession(response: NextResponse, url: URL) {
+  const redirect = NextResponse.redirect(url);
+  for (const cookie of response.cookies.getAll()) {
+    redirect.cookies.set(cookie);
+  }
+  return redirect;
+}
+
+/** La consulta directa a profiles puede fallar por RLS; el panel usa la misma RPC. */
+async function readStaffRole(
+  supabase: ReturnType<typeof createServerClient>,
+  userId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc('ensure_my_profile');
+  const raw = Array.isArray(data) ? data[0] : data;
+  if (!error && raw && typeof raw === 'object') {
+    const row = raw as { role?: string | null; active?: boolean | null };
+    if (row.active === false) return null;
+    if (typeof row.role === 'string' && row.role.length > 0) return row.role;
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('role, active')
+      .eq('id', userId)
+      .maybeSingle();
+    if (!profile || profile.active === false) return null;
+    return (profile.role as string | null) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function middleware(request: NextRequest) {
@@ -49,18 +85,13 @@ export async function middleware(request: NextRequest) {
   if (!user || !user.email_confirmed_at) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', pathname);
-    return NextResponse.redirect(loginUrl);
+    return redirectKeepingSession(response, loginUrl);
   }
 
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, active')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    if (!profile || profile.active === false || !PRIVILEGED_ROLES.has(profile.role as string)) {
-      return NextResponse.redirect(new URL('/mapa', request.url));
+    const role = await readStaffRole(supabase, user.id);
+    if (!PRIVILEGED_ROLES.has(role ?? '')) {
+      return redirectKeepingSession(response, new URL('/mapa', request.url));
     }
   }
 

@@ -333,7 +333,7 @@ class _HomePageState extends State<HomePage> {
                       IconButton(
                         tooltip: 'Panel de gestión',
                         visualDensity: VisualDensity.compact,
-                        onPressed: () => context.push('/app/dashboard'),
+                        onPressed: () => context.go('/app/dashboard'),
                         icon: const Icon(Icons.dashboard_customize_outlined, color: Color(0xFF2563EB)),
                       ),
                   ],

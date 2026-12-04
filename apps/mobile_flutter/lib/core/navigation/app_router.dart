@@ -28,7 +28,9 @@ final GoRouter appRouter = GoRouter(
     final atAuth = path.startsWith('/auth');
     final logged = _authState.isAuthenticated;
     if (!logged && !atAuth) return '/auth';
-    if (logged && atAuth) return '/app/home';
+    // /auth/login elige el destino después de leer el rol. Si esto redirige
+    // a /app/home, la pantalla de login se desmonta y el admin nunca llega al panel.
+    if (logged && atAuth && path != '/auth/login') return '/app/home';
     return null;
   },
   routes: [

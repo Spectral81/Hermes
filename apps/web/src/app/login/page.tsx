@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { getAuthErrorMessage, validateLogin } from '@uteq/shared';
 import { HButton } from '@/components/ui/HButton';
@@ -11,7 +10,6 @@ import { HermesLogoLockup } from '@/components/ui/HermesLogo';
 import { requestUserLocationReliable, saveUserLocation } from '@/lib/geolocation';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -62,8 +60,8 @@ export default function LoginPage() {
         })
         .catch(() => {});
 
-      router.replace(next);
-      router.refresh();
+      // Navegación completa: así el middleware ve la cookie de sesión y no rebota al mapa.
+      window.location.assign(next);
     } catch {
       setError('No se pudo conectar con el servidor.');
       setLoading(false);

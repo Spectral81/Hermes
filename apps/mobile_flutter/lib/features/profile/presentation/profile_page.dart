@@ -391,7 +391,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    onPressed: () => context.push('/app/dashboard'),
+                    onPressed: () => context.go('/app/dashboard'),
                     icon: const Icon(Icons.dashboard_customize_outlined),
                     label: const Text('Abrir panel de gestión',
                         style: TextStyle(fontWeight: FontWeight.w700)),
@@ -619,7 +619,7 @@ class _ProfilePageState extends State<ProfilePage> {
         icon: const Icon(Icons.menu, color: Colors.white, size: 22),
         onSelected: (value) {
           if (value == 'dashboard') {
-            context.push('/app/dashboard');
+            context.go('/app/dashboard');
           } else if (value == 'privacy') {
             context.push('/privacidad');
           } else if (value == 'logout') {
