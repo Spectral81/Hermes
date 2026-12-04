@@ -28,7 +28,6 @@ sealed interface Screen {
     data object Unlinked : Screen
     data object Main : Screen
     data class Holding(val progress: Float) : Screen
-    data class Countdown(val seconds: Int) : Screen
     data object Sending : Screen
     data class Sent(val time: String) : Screen
     data class SendError(val message: String) : Screen
@@ -61,7 +60,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private var session: Session? = null
     private var pairingJob: Job? = null
     private var holdJob: Job? = null
-    private var countdownJob: Job? = null
     private var sendJob: Job? = null
     private var sentJob: Job? = null
     private var cooldownUntil = 0L
@@ -211,7 +209,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun backoff(failures: Int): Long = minOf(30_000L, 2_000L * (1L shl minOf(failures, 4)))
 
-    // ── Anti-disparos accidentales: mantener 2 s + cuenta regresiva de 3 s con cancelar ──
+    // ── Anti-disparos accidentales: mantener presionado 5 s; soltar antes cancela ──
 
     fun holdStart() {
         if (_state.value.screen != Screen.Main || _state.value.cooldownSeconds > 0) return
@@ -220,12 +218,19 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         haptics.tick()
         holdJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
+            var lastSecond = 0
             while (isActive) {
-                val progress = ((System.currentTimeMillis() - started) / HOLD_MS.toFloat()).coerceAtMost(1f)
+                val elapsed = System.currentTimeMillis() - started
+                val progress = (elapsed / HOLD_MS.toFloat()).coerceAtMost(1f)
                 setScreen(Screen.Holding(progress))
                 if (progress >= 1f) {
-                    startCountdown()
+                    sendSos()
                     return@launch
+                }
+                val second = (elapsed / 1_000).toInt()
+                if (second > lastSecond) {
+                    lastSecond = second
+                    haptics.tick()
                 }
                 delay(30)
             }
@@ -235,26 +240,9 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun holdRelease() {
         if (_state.value.screen is Screen.Holding) {
             holdJob?.cancel()
+            haptics.warning()
             setScreen(Screen.Main)
         }
-    }
-
-    private fun startCountdown() {
-        countdownJob?.cancel()
-        countdownJob = viewModelScope.launch {
-            for (n in COUNTDOWN_SECONDS downTo 1) {
-                setScreen(Screen.Countdown(n))
-                haptics.tick()
-                delay(1_000)
-            }
-            sendSos()
-        }
-    }
-
-    fun cancelCountdown() {
-        countdownJob?.cancel()
-        haptics.warning()
-        setScreen(Screen.Main)
     }
 
     // ── Envío ─────────────────────────────────────────────────────────────────
@@ -313,7 +301,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun cancelSosJobs() {
         holdJob?.cancel()
-        countdownJob?.cancel()
         sendJob?.cancel()
         sentJob?.cancel()
         pendingSince = 0
@@ -362,8 +349,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val HOLD_MS = 2_000L
-        const val COUNTDOWN_SECONDS = 3
+        const val HOLD_MS = 5_000L
         const val SENT_SCREEN_MS = 6_000L
         const val PENDING_MAX_AGE_MS = 2 * 60_000L
     }

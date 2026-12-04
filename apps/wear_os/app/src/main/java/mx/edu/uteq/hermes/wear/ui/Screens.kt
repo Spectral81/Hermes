@@ -32,15 +32,16 @@ import mx.edu.uteq.hermes.wear.Screen
 import mx.edu.uteq.hermes.wear.UiState
 import mx.edu.uteq.hermes.wear.WatchViewModel
 
+private const val HOLD_SECONDS = 5
+
 @Composable
 fun HermesWatchApp(ui: UiState, vm: WatchViewModel, onRequestLocation: () -> Unit) {
     when (val screen = ui.screen) {
         Screen.Boot -> ScreenBox { Body("Cargando…") }
         is Screen.Pairing -> PairingScreen(screen)
         Screen.Unlinked -> UnlinkedScreen(onLink = vm::startPairing)
-        Screen.Main -> if (ui.cooldownSeconds > 0) CooldownScreen(ui) else MainScreen(ui, vm)
-        is Screen.Holding -> HoldingScreen(screen.progress, onRelease = vm::holdRelease)
-        is Screen.Countdown -> CountdownScreen(screen.seconds, onCancel = vm::cancelCountdown)
+        Screen.Main, is Screen.Holding ->
+            if (screen == Screen.Main && ui.cooldownSeconds > 0) CooldownScreen(ui) else MainScreen(ui, vm)
         Screen.Sending -> SendingScreen()
         is Screen.Sent -> SentScreen(screen.time)
         is Screen.SendError -> ErrorScreen(screen.message, onRetry = vm::sendSos, onDismiss = vm::dismissError)
@@ -78,7 +79,11 @@ private fun StatusRow(ui: UiState) {
 
 @Composable
 private fun MainScreen(ui: UiState, vm: WatchViewModel) {
+    val holding = ui.screen as? Screen.Holding
     ScreenBox {
+        if (holding != null) {
+            EdgeRing(progress = holding.progress, color = HermesColors.Alert, strokeWidth = 9.dp)
+        }
         Column(
             modifier = Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -109,7 +114,15 @@ private fun MainScreen(ui: UiState, vm: WatchViewModel) {
                         vm.holdRelease()
                     })
                 },
-            ) { SosCircle(caption = "Mantén presionado") }
+            ) {
+                val caption = if (holding != null) {
+                    val left = kotlin.math.ceil((1f - holding.progress) * HOLD_SECONDS).toInt().coerceAtLeast(1)
+                    "Quedan $left s"
+                } else {
+                    "Mantén $HOLD_SECONDS s"
+                }
+                SosCircle(caption = caption)
+            }
 
             if (ui.lowBattery) {
                 Text("Batería baja · carga tu reloj", color = HermesColors.Warning, fontSize = 11.sp)
@@ -121,38 +134,6 @@ private fun MainScreen(ui: UiState, vm: WatchViewModel) {
                     modifier = Modifier.clickable { vm.openOptions() }.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HoldingScreen(progress: Float, onRelease: () -> Unit) {
-    ScreenBox {
-        EdgeRing(progress = progress, color = HermesColors.Alert, strokeWidth = 9.dp)
-        Box(
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    tryAwaitRelease()
-                    onRelease()
-                })
-            },
-        ) { SosCircle(caption = "Sigue presionando…") }
-    }
-}
-
-@Composable
-private fun CountdownScreen(seconds: Int, onCancel: () -> Unit) {
-    ScreenBox {
-        EdgeRing(progress = seconds / 3f, color = HermesColors.Alert, strokeWidth = 9.dp)
-        CenteredColumn {
-            Body("Enviando SOS en", HermesColors.TextPrimary)
-            Text(
-                "$seconds",
-                color = HermesColors.TextPrimary,
-                fontSize = 44.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            ActionButton("Cancelar", onClick = onCancel, color = HermesColors.Surface)
         }
     }
 }
