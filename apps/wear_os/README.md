@@ -11,9 +11,16 @@ App independiente para Wear OS 3+ (probada como objetivo en Galaxy Watch 7, Wear
 | Pantalla de desvinculación | `OptionsScreen` / `ConfirmUnlinkScreen` en el reloj, o botón "Desvincular" en la web/app móvil. |
 | Pantalla principal | `MainScreen`: botón SOS, conexión, batería, nombre del usuario. Estados: sin conexión, batería baja, cooldown. |
 | Envío de ubicación | `device/Platform.kt` (GPS del reloj, máx. 5 s). Sin GPS/permiso el servidor usa la ubicación aproximada del campus. |
-| Anti-disparos accidentales | Mantener 2 s + cuenta regresiva de 3 s con "Cancelar" + vibración + cooldown de 30 s validado también en el servidor. |
+| Anti-disparos accidentales | El SOS solo sale si mantienes presionado el botón 3 s seguidos (anillo de progreso + vibración cada segundo); si sueltas antes, se cancela. Cooldown de 30 s validado también en el servidor. |
+| Alertas cercanas | `alerts/AlertsService.kt` consulta `GET /api/watch/alerts` cada 45 s y notifica "Ten cuidado: pasó un accidente/robo cerca" para reportes nuevos a ≤ 1.5 km del reloj (SOS e infraestructura incluidos). |
+| Alertas confirmadas | Misma consulta: avisa cuando un reporte cercano llega a 3 validaciones, y siempre al autor cuando su reporte se confirma. |
+| Eventos abiertos | Misma consulta: notifica cuando un evento del campus se crea o se reabre. |
 | Límites de intento de sesión | Servidor: límites por IP/dispositivo y bloqueo tras 15 credenciales inválidas en 15 min. Reloj: reintentos con espera creciente. |
 | Eliminación segura al desvincular | Al desvincular o ser revocado (comprobación al abrir, al recuperar red y cada 15 min con WorkManager) se borran credenciales, IDs y la clave del Keystore. |
+
+## Notificaciones
+
+El reloj no usa FCM: un servicio en primer plano (`AlertsService`, notificación discreta "HERMES activo") consulta al servidor cada 45 s con la credencial del reloj y su ubicación reciente. Si no hay ubicación se usa el campus como referencia. El servicio arranca al abrir la app, al vincular y al reiniciar el reloj, y se detiene al desvincular. Se piden los permisos de ubicación y notificaciones en la pantalla "Permisos". Para entrega inmediata con el reloj en reposo profundo (Doze) habría que migrar a FCM.
 
 ## Compilar
 

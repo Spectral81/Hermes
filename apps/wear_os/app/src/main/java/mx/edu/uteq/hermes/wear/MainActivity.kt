@@ -24,14 +24,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val ui by viewModel.state.collectAsState()
-            val keepOn = ui.screen is Screen.Holding || ui.screen is Screen.Countdown || ui.screen is Screen.Sending
+            val keepOn = ui.screen is Screen.Holding || ui.screen is Screen.Sending
             if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
             BackHandler(enabled = ui.screen is Screen.Options || ui.screen is Screen.ConfirmUnlink) {
                 viewModel.backToMain()
             }
-            BackHandler(enabled = ui.screen is Screen.Countdown) { viewModel.cancelCountdown() }
 
             MaterialTheme {
                 HermesWatchApp(
@@ -42,6 +41,7 @@ class MainActivity : ComponentActivity() {
                             arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
                                 Manifest.permission.ACCESS_COARSE_LOCATION,
+                                Manifest.permission.POST_NOTIFICATIONS,
                             ),
                         )
                     },

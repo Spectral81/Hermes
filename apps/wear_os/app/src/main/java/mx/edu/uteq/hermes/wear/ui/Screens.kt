@@ -38,9 +38,10 @@ fun HermesWatchApp(ui: UiState, vm: WatchViewModel, onRequestLocation: () -> Uni
         Screen.Boot -> ScreenBox { Body("Cargando…") }
         is Screen.Pairing -> PairingScreen(screen)
         Screen.Unlinked -> UnlinkedScreen(onLink = vm::startPairing)
-        Screen.Main -> if (ui.cooldownSeconds > 0) CooldownScreen(ui) else MainScreen(ui, vm)
-        is Screen.Holding -> HoldingScreen(screen.progress, onRelease = vm::holdRelease)
-        is Screen.Countdown -> CountdownScreen(screen.seconds, onCancel = vm::cancelCountdown)
+        Screen.Main, is Screen.Holding -> {
+            val holding = screen as? Screen.Holding
+            if (holding == null && ui.cooldownSeconds > 0) CooldownScreen(ui) else MainScreen(ui, vm, holding?.progress)
+        }
         Screen.Sending -> SendingScreen()
         is Screen.Sent -> SentScreen(screen.time)
         is Screen.SendError -> ErrorScreen(screen.message, onRetry = vm::sendSos, onDismiss = vm::dismissError)
@@ -77,7 +78,7 @@ private fun StatusRow(ui: UiState) {
 }
 
 @Composable
-private fun MainScreen(ui: UiState, vm: WatchViewModel) {
+private fun MainScreen(ui: UiState, vm: WatchViewModel, holdProgress: Float?) {
     ScreenBox {
         Column(
             modifier = Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp),
@@ -109,7 +110,9 @@ private fun MainScreen(ui: UiState, vm: WatchViewModel) {
                         vm.holdRelease()
                     })
                 },
-            ) { SosCircle(caption = "Mantén presionado") }
+            ) {
+                SosCircle(caption = if (holdProgress != null) "Sigue presionando…" else "Mantén presionado")
+            }
 
             if (ui.lowBattery) {
                 Text("Batería baja · carga tu reloj", color = HermesColors.Warning, fontSize = 11.sp)
@@ -122,37 +125,8 @@ private fun MainScreen(ui: UiState, vm: WatchViewModel) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun HoldingScreen(progress: Float, onRelease: () -> Unit) {
-    ScreenBox {
-        EdgeRing(progress = progress, color = HermesColors.Alert, strokeWidth = 9.dp)
-        Box(
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    tryAwaitRelease()
-                    onRelease()
-                })
-            },
-        ) { SosCircle(caption = "Sigue presionando…") }
-    }
-}
-
-@Composable
-private fun CountdownScreen(seconds: Int, onCancel: () -> Unit) {
-    ScreenBox {
-        EdgeRing(progress = seconds / 3f, color = HermesColors.Alert, strokeWidth = 9.dp)
-        CenteredColumn {
-            Body("Enviando SOS en", HermesColors.TextPrimary)
-            Text(
-                "$seconds",
-                color = HermesColors.TextPrimary,
-                fontSize = 44.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            ActionButton("Cancelar", onClick = onCancel, color = HermesColors.Surface)
+        if (holdProgress != null) {
+            EdgeRing(progress = holdProgress, color = HermesColors.Alert, strokeWidth = 9.dp)
         }
     }
 }
@@ -306,8 +280,8 @@ private fun ConfirmUnlinkScreen(onConfirm: () -> Unit, onCancel: () -> Unit) {
 private fun LocationPromptScreen(onAllow: () -> Unit, onSkip: () -> Unit) {
     ScreenBox {
         CenteredColumn {
-            Title("Ubicación")
-            Body("Permite el acceso para enviar tu posición exacta con el SOS. Sin ella se usa el campus.")
+            Title("Permisos")
+            Body("Permite ubicación y notificaciones para recibir alertas cercanas y enviar tu posición con el SOS.")
             ActionButton("Permitir", onClick = onAllow)
             Text(
                 "Ahora no",

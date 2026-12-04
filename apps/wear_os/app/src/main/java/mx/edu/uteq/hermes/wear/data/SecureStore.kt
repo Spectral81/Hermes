@@ -74,6 +74,25 @@ class SecureStore(context: Context) {
     @Synchronized
     fun saveCooldownUntil(epochMs: Long) = put(K_COOLDOWN, epochMs.toString())
 
+    /** Cursor de alertas (server_time de la última consulta). No es secreto, va sin cifrar. */
+    @Synchronized
+    fun alertsSince(): String? = prefs.getString(K_ALERTS_SINCE, null)
+
+    @Synchronized
+    fun saveAlertsSince(serverTime: String) {
+        prefs.edit().putString(K_ALERTS_SINCE, serverTime).apply()
+    }
+
+    /** Marca la alerta como entregada; devuelve false si ya se había mostrado. */
+    @Synchronized
+    fun markAlertNotified(alertId: String): Boolean {
+        val seen = prefs.getString(K_ALERTS_SEEN, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+        if (alertId in seen) return false
+        val updated = (seen + alertId).takeLast(MAX_SEEN_ALERTS)
+        prefs.edit().putString(K_ALERTS_SEEN, updated.joinToString("\n")).apply()
+        return true
+    }
+
     /** Elimina credenciales, identificadores y la clave del Keystore de este reloj. */
     @Synchronized
     fun wipe() {
@@ -136,5 +155,8 @@ class SecureStore(context: Context) {
         const val K_NAME = "display_name"
         const val K_PAIRING = "pairing_id"
         const val K_COOLDOWN = "cooldown_until"
+        const val K_ALERTS_SINCE = "alerts_since"
+        const val K_ALERTS_SEEN = "alerts_seen"
+        const val MAX_SEEN_ALERTS = 100
     }
 }

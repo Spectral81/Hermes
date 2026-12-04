@@ -4,6 +4,7 @@ import android.os.Build
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mx.edu.uteq.hermes.wear.BuildConfig
@@ -21,6 +22,17 @@ data class PairStart(val pairingId: String, val code: String, val expiresInSec: 
 data class PairStatus(val status: String, val deviceId: String?, val displayName: String?)
 data class MeInfo(val displayName: String, val cooldownRemainingMs: Long)
 data class SosResult(val cooldownMs: Long)
+
+enum class AlertKind { NEARBY, VERIFIED, EVENT }
+
+data class WatchAlert(
+    val id: String,
+    val kind: AlertKind,
+    val title: String,
+    val body: String,
+)
+
+data class AlertsResult(val serverTime: String, val alerts: List<WatchAlert>)
 
 class ApiClient(private val baseUrl: String = BuildConfig.API_BASE_URL) {
 
@@ -56,6 +68,33 @@ class ApiClient(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         }
         val json = request("POST", "/api/watch/sos", body, credential)
         return SosResult(json.optLong("cooldown_ms", 30_000))
+    }
+
+    /** Novedades desde [since]; sin [since] solo devuelve el server_time para iniciar el cursor. */
+    suspend fun alerts(credential: String, since: String?, lat: Double?, lng: Double?): AlertsResult {
+        val query = buildList {
+            if (since != null) add("since=" + URLEncoder.encode(since, "UTF-8"))
+            if (lat != null && lng != null) {
+                add("lat=$lat")
+                add("lng=$lng")
+            }
+        }.joinToString("&")
+        val json = request("GET", "/api/watch/alerts" + if (query.isEmpty()) "" else "?$query", null, credential)
+        val list = json.optJSONArray("alerts")
+        val alerts = buildList {
+            if (list != null) {
+                for (i in 0 until list.length()) {
+                    val a = list.getJSONObject(i)
+                    val kind = when (a.optString("kind")) {
+                        "verified" -> AlertKind.VERIFIED
+                        "event" -> AlertKind.EVENT
+                        else -> AlertKind.NEARBY
+                    }
+                    add(WatchAlert(a.getString("id"), kind, a.optString("title"), a.optString("body")))
+                }
+            }
+        }
+        return AlertsResult(json.getString("server_time"), alerts)
     }
 
     suspend fun unlink(credential: String) {

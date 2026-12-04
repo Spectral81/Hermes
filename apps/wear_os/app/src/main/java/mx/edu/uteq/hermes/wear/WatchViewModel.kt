@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import mx.edu.uteq.hermes.wear.alerts.AlertNotifier
+import mx.edu.uteq.hermes.wear.alerts.AlertsService
 import mx.edu.uteq.hermes.wear.data.ApiClient
 import mx.edu.uteq.hermes.wear.data.ApiError
 import mx.edu.uteq.hermes.wear.data.ApiException
@@ -28,7 +30,6 @@ sealed interface Screen {
     data object Unlinked : Screen
     data object Main : Screen
     data class Holding(val progress: Float) : Screen
-    data class Countdown(val seconds: Int) : Screen
     data object Sending : Screen
     data class Sent(val time: String) : Screen
     data class SendError(val message: String) : Screen
@@ -61,7 +62,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private var session: Session? = null
     private var pairingJob: Job? = null
     private var holdJob: Job? = null
-    private var countdownJob: Job? = null
     private var sendJob: Job? = null
     private var sentJob: Job? = null
     private var cooldownUntil = 0L
@@ -142,6 +142,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private fun revokeLocally() {
         cancelSosJobs()
         pairingJob?.cancel()
+        AlertsService.stop(getApplication())
         store.wipe()
         session = null
         cooldownUntil = 0
@@ -206,12 +207,13 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         haptics.success()
         _state.update { it.copy(displayName = displayName) }
         setScreen(Screen.Main)
+        AlertsService.start(getApplication())
         maybePromptLocation()
     }
 
     private fun backoff(failures: Int): Long = minOf(30_000L, 2_000L * (1L shl minOf(failures, 4)))
 
-    // ── Anti-disparos accidentales: mantener 2 s + cuenta regresiva de 3 s con cancelar ──
+    // ── Anti-disparos accidentales: el SOS solo sale si se mantiene presionado todo el tiempo ──
 
     fun holdStart() {
         if (_state.value.screen != Screen.Main || _state.value.cooldownSeconds > 0) return
@@ -220,11 +222,18 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         haptics.tick()
         holdJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
+            var ticks = 0
             while (isActive) {
-                val progress = ((System.currentTimeMillis() - started) / HOLD_MS.toFloat()).coerceAtMost(1f)
+                val elapsed = System.currentTimeMillis() - started
+                val progress = (elapsed / HOLD_MS.toFloat()).coerceAtMost(1f)
                 setScreen(Screen.Holding(progress))
+                if (elapsed / HOLD_TICK_MS > ticks) {
+                    ticks += 1
+                    haptics.tick()
+                }
                 if (progress >= 1f) {
-                    startCountdown()
+                    haptics.success()
+                    sendSos()
                     return@launch
                 }
                 delay(30)
@@ -235,26 +244,9 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun holdRelease() {
         if (_state.value.screen is Screen.Holding) {
             holdJob?.cancel()
+            haptics.warning()
             setScreen(Screen.Main)
         }
-    }
-
-    private fun startCountdown() {
-        countdownJob?.cancel()
-        countdownJob = viewModelScope.launch {
-            for (n in COUNTDOWN_SECONDS downTo 1) {
-                setScreen(Screen.Countdown(n))
-                haptics.tick()
-                delay(1_000)
-            }
-            sendSos()
-        }
-    }
-
-    fun cancelCountdown() {
-        countdownJob?.cancel()
-        haptics.warning()
-        setScreen(Screen.Main)
     }
 
     // ── Envío ─────────────────────────────────────────────────────────────────
@@ -313,7 +305,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun cancelSosJobs() {
         holdJob?.cancel()
-        countdownJob?.cancel()
         sendJob?.cancel()
         sentJob?.cancel()
         pendingSince = 0
@@ -342,7 +333,8 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     // ── Permiso de ubicación ──────────────────────────────────────────────────
 
     fun maybePromptLocation() {
-        if (session == null || locationAsked || location.hasPermission()) return
+        if (session == null || locationAsked) return
+        if (location.hasPermission() && AlertNotifier.canPostNotifications(getApplication())) return
         if (_state.value.screen == Screen.Main) {
             locationAsked = true
             setScreen(Screen.LocationPrompt)
@@ -351,19 +343,21 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun locationDecided() {
         if (_state.value.screen == Screen.LocationPrompt) setScreen(Screen.Main)
+        if (session != null) AlertsService.start(getApplication())
     }
 
     fun onForeground() {
         _state.update { it.copy(battery = DeviceStatus.batteryPercent(getApplication()), online = DeviceStatus.isOnline(getApplication())) }
         if (session != null) {
+            AlertsService.start(getApplication())
             viewModelScope.launch { refreshSession() }
             maybePromptLocation()
         }
     }
 
     private companion object {
-        const val HOLD_MS = 2_000L
-        const val COUNTDOWN_SECONDS = 3
+        const val HOLD_MS = 3_000L
+        const val HOLD_TICK_MS = 1_000L
         const val SENT_SCREEN_MS = 6_000L
         const val PENDING_MAX_AGE_MS = 2 * 60_000L
     }

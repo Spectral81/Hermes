@@ -29,6 +29,28 @@ class LocationProvider(private val context: Context) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Posición reciente para filtrar alertas por cercanía (consumo bajo). Usa la última conocida
+     * de los últimos 5 min y, si no hay, pide una de precisión equilibrada (máx. 8 s).
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun approximateFix(): Fix? {
+        if (!hasPermission()) return null
+        val client = LocationServices.getFusedLocationProviderClient(context)
+        val last = runCatching { withTimeoutOrNull(1_000) { client.lastLocation.await() } }.getOrNull()
+        if (last != null && System.currentTimeMillis() - last.time < 5 * 60_000) {
+            return Fix(last.latitude, last.longitude, last.accuracy)
+        }
+        val cancel = CancellationTokenSource()
+        val fresh = runCatching {
+            withTimeoutOrNull(8_000) {
+                client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancel.token).await()
+            }
+        }.getOrNull()
+        cancel.cancel()
+        return fresh?.let { Fix(it.latitude, it.longitude, it.accuracy) }
+    }
+
     /** Posición actual en máx. 5 s; si no hay, usa la última conocida reciente. Null → el servidor usa el campus. */
     @SuppressLint("MissingPermission")
     suspend fun currentFix(): Fix? {
