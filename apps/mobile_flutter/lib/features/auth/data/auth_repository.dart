@@ -87,9 +87,6 @@ class AuthRepository {
         final payload = e.response?.data;
         final status = e.response?.statusCode;
         if (status == 401) {
-          if (payload is Map && payload['code'] == 'email_not_confirmed') {
-            throw Exception('Confirma tu correo institucional antes de iniciar sesión.');
-          }
           throw Exception('Correo o contraseña incorrectos.');
         }
         if (status == 429) {

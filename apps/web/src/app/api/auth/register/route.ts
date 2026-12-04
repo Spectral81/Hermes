@@ -5,8 +5,6 @@ import {
   createAuthUserWithAdmin,
   prepareRegistrationSlots,
 } from '@/lib/auth/registration-slots';
-import { sendVerificationEmail } from '@/lib/auth/auth-email';
-import { getSafeRequestOrigin } from '@/lib/config';
 import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
 
 export async function POST(request: Request) {
@@ -86,19 +84,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const verification = await sendVerificationEmail({
-    to: email,
-    requestOrigin: getSafeRequestOrigin(request),
-  });
-  if (!verification.ok) {
-    console.error('[register] verification email', email, verification.error);
-  }
-
   return NextResponse.json({
     ok: true,
     email,
     autoLogin: false,
-    needsVerification: true,
-    message: 'Te enviamos un enlace de verificación a tu correo institucional.',
+    needsVerification: false,
+    message: 'Cuenta creada. Ya puedes iniciar sesión.',
   });
 }

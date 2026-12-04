@@ -177,7 +177,8 @@ export async function createAuthUserWithAdmin(
   return admin.auth.admin.createUser({
     email: input.email.trim().toLowerCase(),
     password: input.password,
-    email_confirm: false,
+    // Sin verificación por correo: la cuenta queda lista para iniciar sesión.
+    email_confirm: true,
     user_metadata: {
       matricula: input.matricula.trim(),
       nombre: input.nombre.trim(),

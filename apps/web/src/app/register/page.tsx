@@ -192,7 +192,7 @@ export default function RegisterPage() {
         return;
       }
 
-      window.location.href = `/verify-email?email=${encodeURIComponent(result.email)}`;
+      window.location.href = `/login?registered=1&email=${encodeURIComponent(result.email)}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error de red';
       setError(`Error de conexión: ${msg}.`);

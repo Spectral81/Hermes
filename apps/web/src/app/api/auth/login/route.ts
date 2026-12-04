@@ -83,14 +83,6 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (user && !user.email_confirmed_at) {
-    await supabase.auth.signOut();
-    return NextResponse.json(
-      { error: 'Email not confirmed', code: 'email_not_confirmed' },
-      { status: 401 },
-    );
-  }
-
   let redirectTo = '/mapa';
   const { data: ensuredProfile, error: ensureError } = await supabase.rpc('ensure_my_profile');
   let role = (ensuredProfile as { role?: string } | null)?.role ?? null;

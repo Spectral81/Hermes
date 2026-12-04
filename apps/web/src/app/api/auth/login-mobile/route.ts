@@ -47,13 +47,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message, code: error.code }, { status: 401 });
   }
 
-  if (data.user && !data.user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Email not confirmed', code: 'email_not_confirmed' },
-      { status: 401 },
-    );
-  }
-
   if (!data.session) {
     return NextResponse.json({ error: 'No se pudo crear la sesión.' }, { status: 500 });
   }

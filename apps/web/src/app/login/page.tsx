@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getAuthErrorMessage, validateLogin } from '@uteq/shared';
 import { HButton } from '@/components/ui/HButton';
 import { HInput } from '@/components/ui/HInput';
@@ -9,13 +10,23 @@ import { EyeIcon, LockIcon, MailIcon } from '@/components/ui/icons';
 import { HermesLogoLockup } from '@/components/ui/HermesLogo';
 import { requestUserLocationReliable, saveUserLocation } from '@/lib/geolocation';
 
-export default function LoginPage() {
+function LoginContent() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const prefill = searchParams.get('email')?.trim().toLowerCase() ?? '';
+    if (prefill) setEmail(prefill);
+    if (searchParams.get('registered') === '1') {
+      setInfo('Cuenta creada. Inicia sesión con tu correo y contraseña.');
+    }
+  }, [searchParams]);
 
   const emailValid = email.trim().toLowerCase().endsWith('@uteq.edu.mx');
 
@@ -40,10 +51,6 @@ export default function LoginPage() {
       const result = await res.json();
 
       if (!res.ok) {
-        if (result.code === 'email_not_confirmed') {
-          window.location.href = `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`;
-          return;
-        }
         setError(getAuthErrorMessage(result.error ?? 'Error al iniciar sesión.'));
         setLoading(false);
         return;
@@ -79,6 +86,7 @@ export default function LoginPage() {
         </header>
 
         <form onSubmit={handleSubmit} className="hermes-auth-form">
+          {info && <div className="hermes-alert-info">{info}</div>}
           {error && <div className="hermes-alert-error">{error}</div>}
 
           <HInput
@@ -141,5 +149,13 @@ export default function LoginPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginContent />
+    </Suspense>
   );
 }
