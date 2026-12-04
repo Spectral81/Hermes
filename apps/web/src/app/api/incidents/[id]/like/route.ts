@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { claimIncidentNotification } from '@/lib/notifications/claim';
 import { dispatchVerifiedPush } from '@/lib/notifications/dispatch-push';
-import { serverError } from '@/lib/security/http';
+import { forbidden, getProfileRole, serverError, unauthorized } from '@/lib/security/http';
+import { RATE_RULES, enforceRateLimits } from '@/lib/security/rate-limit';
 import { isUuid } from '@/lib/security/validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -48,9 +49,17 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!user || !user.email_confirmed_at) {
+      return unauthorized();
     }
+
+    const limited = enforceRateLimits([
+      { rule: RATE_RULES.incidentLikeUser, identifier: user.id },
+    ]);
+    if (limited) return limited;
+
+    const role = await getProfileRole(user.id);
+    if (!role) return forbidden('Tu cuenta no está activa.');
 
     const { data: rpcRows, error } = await supabase.rpc('toggle_incident_like', {
       p_incident_id: id,

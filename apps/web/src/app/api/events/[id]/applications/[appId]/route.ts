@@ -1,32 +1,51 @@
 import { NextResponse } from 'next/server';
-import { serverError } from '@/lib/security/http';
-import type { Profile, VendorApplicationStatus } from '@uteq/shared';
+import { requireAdminGeneral, serverError } from '@/lib/security/http';
+import { RATE_RULES, enforceRateLimits } from '@/lib/security/rate-limit';
+import { isUuid } from '@/lib/security/validation';
+import type { VendorApplicationStatus } from '@uteq/shared';
 import { dispatchApplicationAcceptedPush } from '@/lib/notifications/dispatch-event';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getRequestUser } from '@/lib/supabase/request-auth';
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string; appId: string }> },
 ) {
   const { id, appId } = await params;
+  if (!isUuid(id) || !isUuid(appId)) {
+    return NextResponse.json({ error: 'Identificador inválido' }, { status: 400 });
+  }
   try {
-    const user = await getRequestUser(request);
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    const auth = await requireAdminGeneral(request);
+    if (auth instanceof NextResponse) return auth;
 
-    const admin = createAdminClient();
-    const { data: profile } = await admin.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    const p = profile as Profile | null;
-    if (!p || p.role !== 'admin_general') {
-      return NextResponse.json({ error: 'Solo admin' }, { status: 403 });
+    const limited = enforceRateLimits([
+      { rule: RATE_RULES.eventsWriteUser, identifier: auth.user.id },
+    ]);
+    if (limited) return limited;
+
+    let body: { status?: VendorApplicationStatus };
+    try {
+      body = (await request.json()) as { status?: VendorApplicationStatus };
+    } catch {
+      return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
     }
-
-    const body = (await request.json()) as { status?: VendorApplicationStatus };
     if (!body.status || !['aceptado', 'rechazado', 'pendiente'].includes(body.status)) {
       return NextResponse.json({ error: 'status inválido' }, { status: 400 });
     }
 
-    if (body.status === 'aceptado') {
+    const admin = createAdminClient();
+    const { data: currentApp } = await admin
+      .from('event_vendor_applications')
+      .select('id, status')
+      .eq('id', appId)
+      .eq('event_id', id)
+      .maybeSingle();
+
+    if (!currentApp) {
+      return NextResponse.json({ error: 'Solicitud no encontrada' }, { status: 404 });
+    }
+
+    if (body.status === 'aceptado' && currentApp.status !== 'aceptado') {
       const { data: event } = await admin.from('campus_events').select('max_vendors').eq('id', id).maybeSingle();
       const { count } = await admin
         .from('event_vendor_applications')

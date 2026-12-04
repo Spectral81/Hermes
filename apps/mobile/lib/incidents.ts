@@ -36,8 +36,19 @@ function normalizeIncident(raw: Record<string, unknown>): Incident {
   };
 }
 
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const auth = await getAuthHeaders();
+  const headers = {
+    ...auth,
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  const res = await fetch(url, { ...init, headers });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw toError(data);
   return data as T;

@@ -118,4 +118,8 @@ export const RATE_RULES = {
   watchAuthFailIp: { name: 'watch-auth-fail:ip', limit: 15, windowMs: 15 * 60_000 },
   watchSosDevice: { name: 'watch-sos:device', limit: 6, windowMs: 60_000 },
   eventsWriteUser: { name: 'events-write:user', limit: 20, windowMs: 10 * 60_000 },
+  incidentLikeUser: { name: 'incident-like:user', limit: 30, windowMs: 60_000 },
+  wearablesWriteUser: { name: 'wearables-write:user', limit: 10, windowMs: 15 * 60_000 },
+  wearablesWriteIp: { name: 'wearables-write:ip', limit: 20, windowMs: 15 * 60_000 },
+  emailTestIp: { name: 'email-test:ip', limit: 5, windowMs: 15 * 60_000 },
 } satisfies Record<string, RateLimitRule>;

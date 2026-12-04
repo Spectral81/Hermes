@@ -20,7 +20,10 @@ class IncidentsWebApi {
       );
 
   Future<List<Incident>> fetchIncidents() async {
-    final res = await _dio.get('/api/incidents');
+    final res = await _dio.get(
+      '/api/incidents',
+      options: _authOptions(),
+    );
     final list = (res.data as List).cast<dynamic>();
     return list.map((e) => Incident.fromJson(Map<String, dynamic>.from(e as Map))).toList();
   }

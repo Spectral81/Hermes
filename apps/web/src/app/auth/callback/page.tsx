@@ -5,6 +5,21 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 
+function safeRedirectPath(raw: string | null): string {
+  if (!raw) return '/mapa';
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\') ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return '/mapa';
+  }
+  return trimmed;
+}
+
 function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -12,7 +27,7 @@ function AuthCallbackContent() {
 
   useEffect(() => {
     const supabase = createClient();
-    const next = searchParams.get('next') ?? '/mapa';
+    const next = safeRedirectPath(searchParams.get('next'));
     const code = searchParams.get('code');
     let done = false;
 

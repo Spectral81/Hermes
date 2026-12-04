@@ -58,6 +58,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'No se pudo crear la sesión.' }, { status: 500 });
   }
 
+  if (data.user?.id) {
+    const authed = createClient(url, key, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { Authorization: `Bearer ${data.session.access_token}` } },
+    });
+    const { data: profileRow } = await authed
+      .from('profiles')
+      .select('active')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (profileRow?.active === false) {
+      return NextResponse.json(
+        { error: 'Tu cuenta está desactivada. Contacta al administrador.', code: 'account_inactive' },
+        { status: 403 },
+      );
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     access_token: data.session.access_token,

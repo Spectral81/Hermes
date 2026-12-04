@@ -94,7 +94,7 @@ class _EventsPageState extends State<EventsPage> {
     try {
       final res = await _dio.get(
         '/api/events',
-        options: Options(headers: {}),
+        options: await _authOptions(),
       );
       _events = (res.data as List)
           .cast<Map>()

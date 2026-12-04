@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
-import { serverError } from '@/lib/security/http';
+import { forbidden, getProfileRole, serverError, unauthorized } from '@/lib/security/http';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
+import { sanitizeText } from '@/lib/security/validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getRequestUser } from '@/lib/supabase/request-auth';
+
+const MAX_WEARABLES_PER_USER = 5;
 
 function normalizeCode(raw: unknown): string {
   return String(raw ?? '')
@@ -13,7 +17,10 @@ function normalizeCode(raw: unknown): string {
 export async function GET(request: Request) {
   try {
     const user = await getRequestUser(request);
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!user) return unauthorized();
+
+    const role = await getProfileRole(user.id);
+    if (!role) return forbidden('Tu cuenta no está activa.');
 
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -33,9 +40,24 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await getRequestUser(request);
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!user) return unauthorized();
 
-    const body = (await request.json()) as { device_code?: string; label?: string };
+    const limited = enforceRateLimits([
+      { rule: RATE_RULES.wearablesWriteUser, identifier: user.id },
+      { rule: RATE_RULES.wearablesWriteIp, identifier: getClientIp(request) },
+    ]);
+    if (limited) return limited;
+
+    const role = await getProfileRole(user.id);
+    if (!role) return forbidden('Tu cuenta no está activa.');
+
+    let body: { device_code?: string; label?: string };
+    try {
+      body = (await request.json()) as { device_code?: string; label?: string };
+    } catch {
+      return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 });
+    }
+
     const deviceCode = normalizeCode(body.device_code);
     if (!/^[A-Z0-9-]{4,32}$/.test(deviceCode)) {
       return NextResponse.json(
@@ -44,8 +66,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const label = (body.label?.trim() || 'Pulsera SOS').slice(0, 60);
+    const rawLabel = typeof body.label === 'string' ? sanitizeText(body.label) : '';
+    const label = (rawLabel || 'Pulsera SOS').slice(0, 60);
     const admin = createAdminClient();
+
+    const { count } = await admin
+      .from('wearable_devices')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id);
+
+    if ((count ?? 0) >= MAX_WEARABLES_PER_USER) {
+      return NextResponse.json(
+        { error: `Puedes vincular máximo ${MAX_WEARABLES_PER_USER} pulseras.` },
+        { status: 400 },
+      );
+    }
 
     const { data: existing, error: findErr } = await admin
       .from('wearable_devices')
@@ -60,7 +95,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Esta pulsera ya está vinculada a tu cuenta.' }, { status: 409 });
       }
       return NextResponse.json(
-        { error: 'Ese código ya está vinculado a otra cuenta.' },
+        { error: 'No se pudo vincular ese código de pulsera.' },
         { status: 409 },
       );
     }

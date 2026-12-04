@@ -74,16 +74,6 @@ export async function POST(request: Request) {
     if (deviceErr) throw new Error(deviceErr.message);
     if (!device || !device.active) return invalidDevice();
 
-    if (device.last_sos_at) {
-      const elapsed = Date.now() - new Date(device.last_sos_at).getTime();
-      if (elapsed < SOS_COOLDOWN_MS) {
-        return NextResponse.json(
-          { error: 'Espera unos segundos antes de enviar otro SOS.', retry_in_ms: SOS_COOLDOWN_MS - elapsed },
-          { status: 429 },
-        );
-      }
-    }
-
     const { data: profile } = await admin
       .from('profiles')
       .select('id, nombre, apellidos, active')
@@ -91,6 +81,32 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (!profile || profile.active === false) return invalidDevice();
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cooldownCutoffIso = new Date(nowMs - SOS_COOLDOWN_MS).toISOString();
+    const previousSosAt = device.last_sos_at as string | null;
+
+    // Reclamo atómico del cooldown para evitar ráfagas concurrentes (TOCTOU).
+    const { data: claimed, error: claimErr } = await admin
+      .from('wearable_devices')
+      .update({ last_sos_at: nowIso, updated_at: nowIso })
+      .eq('id', device.id)
+      .eq('active', true)
+      .or(`last_sos_at.is.null,last_sos_at.lt.${cooldownCutoffIso}`)
+      .select('id');
+
+    if (claimErr) throw new Error(claimErr.message);
+    if (!claimed || claimed.length === 0) {
+      const elapsed = previousSosAt ? nowMs - new Date(previousSosAt).getTime() : 0;
+      return NextResponse.json(
+        {
+          error: 'Espera unos segundos antes de enviar otro SOS.',
+          retry_in_ms: Math.max(1000, SOS_COOLDOWN_MS - elapsed),
+        },
+        { status: 429 },
+      );
+    }
 
     const description = `SOS desde pulsera (${device.label}).`;
 
@@ -103,17 +119,19 @@ export async function POST(request: Request) {
         lng,
         created_by: device.user_id,
         status: 'activo',
-        notified_at: new Date().toISOString(),
+        notified_at: nowIso,
       })
       .select('id')
       .single();
 
-    if (incErr) throw new Error(incErr.message);
-
-    await admin
-      .from('wearable_devices')
-      .update({ last_sos_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq('id', device.id);
+    if (incErr) {
+      await admin
+        .from('wearable_devices')
+        .update({ last_sos_at: previousSosAt })
+        .eq('id', device.id)
+        .eq('last_sos_at', nowIso);
+      throw new Error(incErr.message);
+    }
 
     void dispatchIncidentAlerts({
       incidentId: String(incident.id),
