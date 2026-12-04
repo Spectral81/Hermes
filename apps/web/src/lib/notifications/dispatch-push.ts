@@ -75,6 +75,51 @@ export async function dispatchNearbyValidationPush(input: PushIncidentInput): Pr
   });
 }
 
+/** Push de SOS (reloj o pulsera) a los demás dispositivos. El autor no recibe el aviso. */
+export async function dispatchSosPush(input: PushIncidentInput): Promise<void> {
+  if (!isFcmConfigured()) {
+    console.warn('[push] FCM no configurado en Railway — omitiendo push SOS');
+    return;
+  }
+  if (input.type !== 'panico') return;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin.from('device_tokens').select('token, user_id');
+
+  if (error) {
+    console.error('[push] device_tokens sos', error.message);
+    return;
+  }
+
+  const rows = (data ?? []) as { token: string; user_id: string }[];
+  const tokens = rows
+    .filter((row) => row.token && (!input.createdBy || row.user_id !== input.createdBy))
+    .map((row) => row.token);
+
+  if (tokens.length === 0) {
+    console.warn('[push] SOS sin otros dispositivos', { incidentId: input.incidentId });
+    return;
+  }
+
+  const typeLabel = INCIDENT_LABELS[input.type];
+  const snippet = input.description.trim().slice(0, 80) || typeLabel;
+  const result = await sendFcmToTokens(tokens, {
+    title: `Emergencia · ${typeLabel}`,
+    body: snippet,
+    data: {
+      incident_id: input.incidentId,
+      action: 'sos',
+      type: input.type,
+    },
+  });
+
+  console.info('[push] sos broadcast', {
+    incidentId: input.incidentId,
+    tokens: tokens.length,
+    ...result,
+  });
+}
+
 /** Push a todos los usuarios cuando un reporte alcanza 3 validaciones. */
 export async function dispatchVerifiedPush(input: PushIncidentInput): Promise<void> {
   if (!isFcmConfigured()) return;

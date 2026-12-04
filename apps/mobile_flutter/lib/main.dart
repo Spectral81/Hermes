@@ -22,7 +22,12 @@ Future<void> main() async {
   );
 
   if (AppEnv.isFirebaseConfigured) {
-    await PushService.instance.init(appRouter);
+    try {
+      await PushService.instance.init(appRouter);
+    } catch (e, st) {
+      debugPrint('[push] init falló: $e');
+      debugPrint('$st');
+    }
   }
 
   runApp(const HermesFlutterApp());

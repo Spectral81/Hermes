@@ -11,10 +11,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
 import '../firebase/firebase_options.dart';
 
+Future<void> ensureFirebaseApp() async {
+  if (Firebase.apps.isNotEmpty) return;
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    // El isolate de fondo y el principal pueden inicializar a la vez.
+    if (Firebase.apps.isNotEmpty || e.toString().contains('already exists')) return;
+    rethrow;
+  }
+}
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (!AppEnv.isFirebaseConfigured) return;
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await ensureFirebaseApp();
 }
 
 class PushService {
@@ -36,7 +47,7 @@ class PushService {
       return;
     }
 
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await ensureFirebaseApp();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
     if (Platform.isAndroid) {
@@ -108,7 +119,10 @@ class PushService {
 
   Future<void> _registerCurrentToken() async {
     final token = await FirebaseMessaging.instance.getToken();
-    if (token == null) return;
+    if (token == null) {
+      debugPrint('[push] FCM no devolvió token');
+      return;
+    }
     final coords = await _currentCoords();
     await _upsertToken(token, lat: coords?.lat, lng: coords?.lng);
   }
@@ -138,6 +152,7 @@ class PushService {
         'p_lat': lat,
         'p_lng': lng,
       });
+      debugPrint('[push] token registrado');
     } catch (e) {
       debugPrint('[push] upsert_device_token: $e');
     }

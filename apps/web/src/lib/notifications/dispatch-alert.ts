@@ -3,7 +3,7 @@ import { getPublicAppUrl } from '@/lib/config';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildIncidentEmailHtml } from '@/lib/notifications/email-templates';
 import { isBrevoConfigured, sendBrevoEmail } from './brevo';
-import { dispatchNearbyValidationPush } from './dispatch-push';
+import { dispatchNearbyValidationPush, dispatchSosPush } from './dispatch-push';
 import { isSosWhatsAppReady, isWhatsAppConfigured, sendSosWhatsApp } from './whatsapp';
 
 export interface DispatchAlertInput {
@@ -62,21 +62,24 @@ async function resolveAuthorName(
   return data?.nombre?.trim() || 'Un usuario de HERMES';
 }
 
-/** Envía email, WhatsApp SOS (solo pánico) y push cercano tras crear un incidente (web o móvil). */
+/** Envía email, WhatsApp SOS (solo pánico) y push tras crear un incidente (web, móvil o reloj). */
 export async function dispatchIncidentAlerts(input: DispatchAlertInput): Promise<void> {
   const tasks: Promise<unknown>[] = [];
 
-  // Push cercano primero: no depende de perfiles/email/WhatsApp.
-  // Robo y accidente → usuarios cerca reciben "Validar reporte".
+  // Pánico (reloj o pulsera) avisa por push a los demás usuarios.
+  // Robo y accidente avisan solo a quien está cerca, para validar.
+  const pushInput = {
+    incidentId: input.incidentId,
+    type: input.type,
+    description: input.description,
+    lat: input.lat,
+    lng: input.lng,
+    createdBy: input.createdBy,
+  };
   tasks.push(
-    dispatchNearbyValidationPush({
-      incidentId: input.incidentId,
-      type: input.type,
-      description: input.description,
-      lat: input.lat,
-      lng: input.lng,
-      createdBy: input.createdBy,
-    }).catch((e) => console.error('[push] nearby', e)),
+    (isSosIncidentType(input.type) ? dispatchSosPush(pushInput) : dispatchNearbyValidationPush(pushInput)).catch(
+      (e) => console.error('[push]', e),
+    ),
   );
 
   const admin = createAdminClient();
