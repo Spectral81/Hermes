@@ -10,11 +10,15 @@ class IncidentMarker extends StatefulWidget {
     super.key,
     required this.type,
     this.selected = false,
+    this.count = 1,
     this.onTap,
   });
 
   final IncidentType type;
   final bool selected;
+
+  /// Número de alertas agrupadas en este icono (>1 muestra insignia).
+  final int count;
   final VoidCallback? onTap;
 
   @override
@@ -74,6 +78,38 @@ class _IncidentMarkerState extends State<IncidentMarker>
 
     if (critical) {
       circle = ScaleTransition(scale: _pulse, child: circle);
+    }
+
+    if (widget.count > 1) {
+      circle = Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          circle,
+          Positioned(
+            top: -2,
+            right: -2,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFDC2626),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: Text(
+                widget.count > 99 ? '99+' : '${widget.count}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
     }
 
     return GestureDetector(

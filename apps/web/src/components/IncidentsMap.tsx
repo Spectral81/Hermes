@@ -19,7 +19,7 @@ import { ReportSheet } from '@/components/ReportSheet';
 import { HButton } from '@/components/ui/HButton';
 import { ProfileAvatar } from '@/components/ui/ProfileAvatar';
 import { HermesLogoLockup } from '@/components/ui/HermesLogo';
-import { filterNearbyRecentIncidents, formatDistance, isRecentIso } from '@/lib/geo';
+import { clusterIncidents, filterNearbyRecentIncidents, formatDistance, isRecentIso } from '@/lib/geo';
 import {
   getGeolocationPermission,
   readStoredUserLocation,
@@ -60,11 +60,14 @@ interface IncidentWithDistance extends Incident {
   distanceM: number;
 }
 
-function markerIcon(L: any, type: Incident['type'], likes: number) {
+function markerIcon(L: any, type: Incident['type'], likes: number, count?: number) {
   const cat = CATEGORY[type];
+  const badgeValue = count && count > 1 ? count : likes;
   const badge =
-    likes > 0
-      ? `<span class="map-pin-badge">${likes > 99 ? '99+' : likes}</span>`
+    badgeValue > 0
+      ? `<span class="map-pin-badge${count && count > 1 ? ' map-pin-badge-cluster' : ''}">${
+          badgeValue > 99 ? '99+' : badgeValue
+        }</span>`
       : '';
   const srcByType: Record<Incident['type'], string> = {
     robo: '/markers/spy.png',
@@ -150,6 +153,8 @@ export function IncidentsMap() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [mapEvents, setMapEvents] = useState<CampusEvent[]>([]);
   const [selected, setSelected] = useState<Incident | null>(null);
+  /** IDs de las alertas del grupo abierto en el mapa (lista al pulsar un icono agrupado). */
+  const [clusterIds, setClusterIds] = useState<string[] | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -183,30 +188,72 @@ export function IncidentsMap() {
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }, [incidents]);
 
+  const clusterItems = useMemo(
+    () => (clusterIds ? mapIncidents.filter((i) => clusterIds.includes(i.id)) : []),
+    [clusterIds, mapIncidents],
+  );
+
   const renderMarkers = useCallback((L: any, list: Incident[], events: CampusEvent[]) => {
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
 
+    const clusters = clusterIncidents(
+      list.filter((inc) => Number.isFinite(inc.lat) && Number.isFinite(inc.lng)),
+    );
+
     const rawPoints = [
-      ...list.map((inc) => ({ lat: inc.lat, lng: inc.lng })),
+      ...clusters.map((c) => ({ lat: c.lat, lng: c.lng })),
       ...events.map((ev) => ({ lat: ev.lat, lng: ev.lng })),
     ];
     const spread = spreadOverlapping(rawPoints);
 
-    list.forEach((inc, idx) => {
-      if (!Number.isFinite(inc.lat) || !Number.isFinite(inc.lng)) return;
+    clusters.forEach((cluster, idx) => {
       const pos = spread[idx];
-      const marker = L.marker([pos.lat, pos.lng], {
-        icon: markerIcon(L, inc.type, inc.likes_count),
-        zIndexOffset: inc.type === 'panico' ? 500 : 100,
+      const type = cluster.topType as Incident['type'];
+      const color = CATEGORY[type].color;
+
+      if (cluster.items.length === 1) {
+        const inc = cluster.items[0];
+        const marker = L.marker([pos.lat, pos.lng], {
+          icon: markerIcon(L, inc.type, inc.likes_count),
+          zIndexOffset: inc.type === 'panico' ? 500 : 100,
+        });
+        marker.on('click', () => {
+          setClusterIds(null);
+          setSelected(inc);
+        });
+        marker.addTo(layer);
+        return;
+      }
+
+      const ids = cluster.items.map((i) => i.id);
+      const openCluster = () => {
+        setSelected(null);
+        setClusterIds(ids);
+      };
+      const circle = L.circle([cluster.lat, cluster.lng], {
+        radius: cluster.radiusM,
+        color,
+        weight: 2,
+        opacity: 0.8,
+        fillColor: color,
+        fillOpacity: 0.16,
+        bubblingMouseEvents: false,
       });
-      marker.on('click', () => setSelected(inc));
+      circle.on('click', openCluster);
+      circle.addTo(layer);
+
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: markerIcon(L, type, 0, cluster.items.length),
+        zIndexOffset: type === 'panico' ? 500 : 300,
+      });
+      marker.on('click', openCluster);
       marker.addTo(layer);
     });
     events.forEach((ev, eIdx) => {
       if (!Number.isFinite(ev.lat) || !Number.isFinite(ev.lng)) return;
-      const pos = spread[list.length + eIdx];
+      const pos = spread[clusters.length + eIdx];
       const marker = L.marker([pos.lat, pos.lng], {
         icon: eventMarkerIcon(L, ev.title),
         zIndexOffset: 200,
@@ -377,7 +424,10 @@ export function IncidentsMap() {
           weight: 3,
         }).addTo(map);
 
-        map.on('click', () => setSelected(null));
+        map.on('click', () => {
+          setSelected(null);
+          setClusterIds(null);
+        });
 
         await loadIncidents();
         await loadMapEvents();
@@ -644,6 +694,56 @@ export function IncidentsMap() {
 
         <main className="web-map-area">
           <div ref={mapEl} className="web-map-canvas" />
+
+          {clusterItems.length > 0 && (
+            <div className="web-cluster-panel" role="dialog" aria-label="Alertas en esta zona">
+              <div className="web-cluster-head">
+                <strong>
+                  {clusterItems.length} alertas en esta zona
+                </strong>
+                <button
+                  type="button"
+                  className="web-cluster-close"
+                  onClick={() => setClusterIds(null)}
+                  aria-label="Cerrar"
+                >
+                  ×
+                </button>
+              </div>
+              <ul className="web-cluster-list">
+                {clusterItems.map((inc) => {
+                  const meta = CATEGORY[inc.type];
+                  return (
+                    <li key={inc.id}>
+                      <button
+                        type="button"
+                        className="web-cluster-item"
+                        style={{ borderLeftColor: meta.color }}
+                        onClick={() => {
+                          setClusterIds(null);
+                          setPanelOpen(true);
+                          focusIncident(inc);
+                        }}
+                      >
+                        <span className="web-alert-glyph" style={{ backgroundColor: meta.bg }}>
+                          <IncidentTypeGlyph type={inc.type} size={22} />
+                        </span>
+                        <span className="web-alert-body">
+                          <strong>{INCIDENT_LABELS[inc.type]}</strong>
+                          <span>
+                            {inc.description
+                              ? inc.description.slice(0, 60) + (inc.description.length > 60 ? '…' : '')
+                              : 'Sin descripción'}
+                          </span>
+                          <small>{timeAgo(inc.created_at)}</small>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {!panelOpen && (
             <button

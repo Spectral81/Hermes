@@ -4184,3 +4184,74 @@ a.profile-stat-chip:hover {
   text-decoration: underline;
 }
 
+
+/* Alertas agrupadas en el mapa */
+.map-pin-badge-cluster {
+  background: #dc2626;
+  top: 2px;
+  right: 0;
+  min-width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+
+.web-cluster-panel {
+  position: absolute;
+  left: 16px;
+  bottom: 24px;
+  z-index: 600;
+  width: min(360px, calc(100% - 32px));
+  max-height: 55%;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.2);
+  overflow: hidden;
+}
+
+.web-cluster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 0.92rem;
+}
+
+.web-cluster-close {
+  border: 0;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.web-cluster-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.web-cluster-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #3b82f6;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.web-cluster-item:hover {
+  background: #f3f4f6;
+}

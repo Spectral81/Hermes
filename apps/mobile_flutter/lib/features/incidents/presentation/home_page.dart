@@ -16,6 +16,7 @@ import '../../../domain/constants.dart';
 import '../../../domain/helpers.dart';
 import '../../../domain/models.dart';
 import 'animated_asset_icon.dart';
+import 'incident_cluster.dart';
 import 'incident_marker.dart';
 import 'report_sheet.dart';
 
@@ -238,9 +239,76 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Muestra la lista de alertas generadas dentro del radio de un icono agrupado.
+  Future<void> _openCluster(IncidentCluster cluster) async {
+    setState(() => _selected = null);
+    final picked = await showModalBottomSheet<Incident>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  '${cluster.items.length} alertas en esta zona',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+              ),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                  itemCount: cluster.items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 6),
+                  itemBuilder: (_, i) {
+                    final inc = cluster.items[i];
+                    final color = incidentColors[inc.type] ?? const Color(0xFF2563EB);
+                    return ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: color.withValues(alpha: 0.5)),
+                      ),
+                      tileColor: incidentBackgrounds[inc.type],
+                      leading: Icon(incidentIcons[inc.type], color: color),
+                      title: Text(
+                        incidentLabels[inc.type]!,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${inc.description.isEmpty ? 'Sin descripción' : inc.description}\n${timeAgo(inc.createdAt)}',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      isThreeLine: true,
+                      onTap: () => Navigator.of(ctx).pop(inc),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selected = picked);
+      _mapCtrl.move(LatLng(picked.lat, picked.lng), 17);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = _filter == null ? _incidents : _incidents.where((i) => i.type == _filter).toList();
+    final clusters = clusterIncidents(visible);
 
     return Scaffold(
       body: Stack(
@@ -265,17 +333,39 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                 ),
+              CircleLayer(
+                circles: [
+                  for (final c in clusters.where((c) => c.isGroup))
+                    CircleMarker(
+                      point: LatLng(c.lat, c.lng),
+                      radius: c.radiusM,
+                      useRadiusInMeter: true,
+                      color: (incidentColors[c.topType] ?? const Color(0xFF2563EB))
+                          .withValues(alpha: 0.16),
+                      borderColor: (incidentColors[c.topType] ?? const Color(0xFF2563EB))
+                          .withValues(alpha: 0.8),
+                      borderStrokeWidth: 2,
+                    ),
+                ],
+              ),
               MarkerLayer(
                 markers: [
-                  for (final inc in visible)
+                  for (final c in clusters)
                     Marker(
-                      point: LatLng(inc.lat, inc.lng),
+                      point: LatLng(c.lat, c.lng),
                       width: 60,
                       height: 60,
                       child: IncidentMarker(
-                        type: inc.type,
-                        selected: _selected?.id == inc.id,
-                        onTap: () => setState(() => _selected = inc),
+                        type: c.topType,
+                        count: c.items.length,
+                        selected: !c.isGroup && _selected?.id == c.items.first.id,
+                        onTap: () {
+                          if (c.isGroup) {
+                            _openCluster(c);
+                          } else {
+                            setState(() => _selected = c.items.first);
+                          }
+                        },
                       ),
                     ),
                   for (final ev in _todayEvents)
