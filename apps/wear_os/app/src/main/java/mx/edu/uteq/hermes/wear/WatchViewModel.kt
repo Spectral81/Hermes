@@ -21,6 +21,7 @@ import mx.edu.uteq.hermes.wear.data.Session
 import mx.edu.uteq.hermes.wear.device.DeviceStatus
 import mx.edu.uteq.hermes.wear.device.Haptics
 import mx.edu.uteq.hermes.wear.device.LocationProvider
+import mx.edu.uteq.hermes.wear.push.PushRegistrar
 
 sealed interface Screen {
     data object Boot : Screen
@@ -67,6 +68,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private var cooldownUntil = 0L
     private var locationAsked = false
     private var pendingSince = 0L
+    private var lastPushRegisterAt = 0L
     private var unregisterNetwork: (() -> Unit)? = null
 
     init {
@@ -207,6 +209,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(displayName = displayName) }
         setScreen(Screen.Main)
         maybePromptLocation()
+        registerPush(force = true)
     }
 
     private fun backoff(failures: Int): Long = minOf(30_000L, 2_000L * (1L shl minOf(failures, 4)))
@@ -350,7 +353,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun locationDecided() {
-        if (_state.value.screen == Screen.LocationPrompt) setScreen(Screen.Main)
+        if (_state.value.screen == Screen.LocationPrompt) {
+            setScreen(Screen.Main)
+            registerPush(force = true)
+        }
     }
 
     fun onForeground() {
@@ -358,6 +364,17 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         if (session != null) {
             viewModelScope.launch { refreshSession() }
             maybePromptLocation()
+            registerPush()
+        }
+    }
+
+    /** Registra el reloj para recibir avisos; se limita para no repetirlo cada vez que se abre la app. */
+    private fun registerPush(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPushRegisterAt < PUSH_REGISTER_MIN_INTERVAL_MS) return
+        lastPushRegisterAt = now
+        viewModelScope.launch {
+            if (!PushRegistrar.register(getApplication(), withLocation = true)) lastPushRegisterAt = 0
         }
     }
 
@@ -366,5 +383,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         const val COUNTDOWN_SECONDS = 3
         const val SENT_SCREEN_MS = 6_000L
         const val PENDING_MAX_AGE_MS = 2 * 60_000L
+        const val PUSH_REGISTER_MIN_INTERVAL_MS = 10 * 60_000L
     }
 }

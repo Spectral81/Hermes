@@ -4,6 +4,9 @@ export interface FcmMessage {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /** Sin bloque `notification`: la app (p. ej. el reloj) arma la notificación con `data.title`/`data.body`. */
+  dataOnly?: boolean;
+  ttlSeconds?: number;
 }
 
 function normalizePrivateKey(raw: string | undefined): string | null {
@@ -77,6 +80,9 @@ export async function sendFcmToToken(token: string, message: FcmMessage): Promis
   if (!sa) return false;
 
   const accessToken = await getAccessToken();
+  const android: Record<string, unknown> = { priority: 'high' };
+  if (message.ttlSeconds) android.ttl = `${message.ttlSeconds}s`;
+
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${sa.projectId}/messages:send`,
     {
@@ -86,12 +92,18 @@ export async function sendFcmToToken(token: string, message: FcmMessage): Promis
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        message: {
-          token,
-          notification: { title: message.title, body: message.body },
-          data: message.data ?? {},
-          android: { priority: 'high' },
-        },
+        message: message.dataOnly
+          ? {
+              token,
+              data: { ...(message.data ?? {}), title: message.title, body: message.body },
+              android,
+            }
+          : {
+              token,
+              notification: { title: message.title, body: message.body },
+              data: message.data ?? {},
+              android,
+            },
       }),
     },
   );

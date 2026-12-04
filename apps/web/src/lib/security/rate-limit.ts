@@ -117,5 +117,6 @@ export const RATE_RULES = {
   watchApiIp: { name: 'watch-api:ip', limit: 60, windowMs: 60_000 },
   watchAuthFailIp: { name: 'watch-auth-fail:ip', limit: 15, windowMs: 15 * 60_000 },
   watchSosDevice: { name: 'watch-sos:device', limit: 6, windowMs: 60_000 },
+  watchPushDevice: { name: 'watch-push:device', limit: 20, windowMs: 10 * 60_000 },
   eventsWriteUser: { name: 'events-write:user', limit: 20, windowMs: 10 * 60_000 },
 } satisfies Record<string, RateLimitRule>;

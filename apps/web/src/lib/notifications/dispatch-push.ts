@@ -1,5 +1,6 @@
 import { INCIDENT_LABELS, INCIDENT_NEARBY_RADIUS_M, type IncidentType } from '@uteq/shared';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { dispatchWatchValidatedPush } from './dispatch-watch';
 import { isFcmConfigured, sendFcmToTokens } from './fcm';
 
 const VALIDATION_RADIUS_M = INCIDENT_NEARBY_RADIUS_M;
@@ -120,8 +121,15 @@ export async function dispatchSosPush(input: PushIncidentInput): Promise<void> {
   });
 }
 
-/** Push a todos los usuarios cuando un reporte alcanza 3 validaciones. */
+/** Push cuando un reporte alcanza 3 validaciones: a todos los teléfonos y a los relojes cercanos. */
 export async function dispatchVerifiedPush(input: PushIncidentInput): Promise<void> {
+  await Promise.all([
+    dispatchVerifiedPhonePush(input).catch((e) => console.error('[push/verified]', e)),
+    dispatchWatchValidatedPush(input).catch((e) => console.error('[push/watch/verified]', e)),
+  ]);
+}
+
+async function dispatchVerifiedPhonePush(input: PushIncidentInput): Promise<void> {
   if (!isFcmConfigured()) return;
 
   const admin = createAdminClient();

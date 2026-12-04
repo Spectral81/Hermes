@@ -1,9 +1,21 @@
 import { INCIDENT_LABELS, type IncidentType } from '@uteq/shared';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { dispatchWatchEventPush } from './dispatch-watch';
 import { isFcmConfigured, sendFcmToTokens } from './fcm';
 
-/** Notifica a todos los dispositivos un nuevo evento de campus. */
+/** Notifica a todos los teléfonos y relojes un nuevo evento de campus. */
 export async function dispatchEventCreatedPush(input: {
+  eventId: string;
+  title: string;
+  locationLabel?: string;
+}): Promise<void> {
+  await Promise.all([
+    dispatchEventPhonePush(input).catch((e) => console.error('[push/event]', e)),
+    dispatchWatchEventPush(input).catch((e) => console.error('[push/watch/event]', e)),
+  ]);
+}
+
+async function dispatchEventPhonePush(input: {
   eventId: string;
   title: string;
   locationLabel?: string;

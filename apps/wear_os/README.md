@@ -15,6 +15,21 @@ App independiente para Wear OS 3+ (probada como objetivo en Galaxy Watch 7, Wear
 | Límites de intento de sesión | Servidor: límites por IP/dispositivo y bloqueo tras 15 credenciales inválidas en 15 min. Reloj: reintentos con espera creciente. |
 | Eliminación segura al desvincular | Al desvincular o ser revocado (comprobación al abrir, al recuperar red y cada 15 min con WorkManager) se borran credenciales, IDs y la clave del Keystore. |
 
+## Notificaciones en el reloj
+
+El reloj solo recibe avisos (no puede registrarse ni responder):
+
+- **Alerta validada cerca de ti**: cuando un reporte llega a 3 validaciones, los relojes a ≤ 1500 m reciben "Ten cuidado · {tipo de alerta}". La cercanía usa la última posición del reloj o la del teléfono del mismo usuario.
+- **Nuevo evento de campus**: aviso informativo a todos los relojes vinculados.
+
+Cómo funciona: el reloj registra su token FCM en `POST /api/watch/push-token`; el servidor lo envía como mensaje de datos y el reloj arma la notificación (`push/`).
+
+Configuración (una sola vez, nada de esto se versiona):
+
+1. Ejecuta `supabase/migrations/014_watch_push.sql` en el SQL Editor de Supabase.
+2. En Firebase Console › proyecto HERMES › agregar app Android con el paquete `mx.edu.uteq.hermes.wear` y descarga `google-services.json` a `apps/wear_os/app/google-services.json` (está en `.gitignore`). Sin ese archivo la app compila pero no recibe avisos.
+3. Compila e instala el APK; acepta el permiso de notificaciones en el reloj.
+
 ## Compilar
 
 Requisitos: Android SDK (platform 36), JDK 17+ (el JBR de Android Studio sirve).

@@ -58,6 +58,12 @@ class ApiClient(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         return SosResult(json.optLong("cooldown_ms", 30_000))
     }
 
+    suspend fun registerPushToken(credential: String, fcmToken: String, lat: Double?, lng: Double?) {
+        val body = JSONObject().put("fcm_token", fcmToken)
+        if (lat != null && lng != null) body.put("lat", lat).put("lng", lng)
+        request("POST", "/api/watch/push-token", body, credential)
+    }
+
     suspend fun unlink(credential: String) {
         request("DELETE", "/api/watch/me", null, credential)
     }
