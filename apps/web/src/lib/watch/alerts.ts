@@ -54,6 +54,7 @@ interface EventRow {
   id: string;
   title: string;
   location_label: string | null;
+  status: string;
   created_at: string;
   updated_at: string;
 }
@@ -102,8 +103,11 @@ export async function collectWatchAlerts(input: {
   const alerts: WatchAlert[] = [];
 
   const incidentColumns = 'id, type, description, lat, lng, status, created_by, created_at, verified_at';
+  const eventColumns = 'id, title, location_label, status, created_at, updated_at';
 
-  const [created, verified, events] = await Promise.all([
+  // Dos consultas: un .or() con la fecha ISO falla en PostgREST (el punto de los
+  // milisegundos rompe el filtro) y el reloj se queda sin el evento.
+  const [created, verified, createdEvents, updatedEvents] = await Promise.all([
     admin
       .from('incidents')
       .select(incidentColumns)
@@ -120,16 +124,30 @@ export async function collectWatchAlerts(input: {
       .limit(QUERY_LIMIT),
     admin
       .from('campus_events')
-      .select('id, title, location_label, created_at, updated_at')
+      .select(eventColumns)
       .eq('status', 'abierto')
-      .or(`created_at.gt.${sinceIso},updated_at.gt.${sinceIso}`)
+      .gt('created_at', sinceIso)
+      .order('created_at', { ascending: false })
+      .limit(QUERY_LIMIT),
+    admin
+      .from('campus_events')
+      .select(eventColumns)
+      .eq('status', 'abierto')
+      .gt('updated_at', sinceIso)
       .order('updated_at', { ascending: false })
       .limit(QUERY_LIMIT),
   ]);
 
   if (created.error) throw new Error(created.error.message);
   if (verified.error) throw new Error(verified.error.message);
-  if (events.error) throw new Error(events.error.message);
+  if (createdEvents.error) throw new Error(createdEvents.error.message);
+  if (updatedEvents.error) throw new Error(updatedEvents.error.message);
+
+  const eventsById = new Map<string, EventRow>();
+  for (const row of [...(createdEvents.data ?? []), ...(updatedEvents.data ?? [])] as EventRow[]) {
+    if (row.status === 'abierto') eventsById.set(row.id, row);
+  }
+  const events = { data: [...eventsById.values()] };
 
   for (const row of (created.data ?? []) as IncidentRow[]) {
     if (row.created_by === input.userId) continue;
@@ -173,12 +191,12 @@ export async function collectWatchAlerts(input: {
     });
   }
 
-  for (const row of (events.data ?? []) as EventRow[]) {
-    const reopened = row.updated_at > row.created_at;
+  for (const row of events.data) {
+    const isNew = row.created_at > sinceIso;
     alerts.push({
       id: `event:${row.id}:${row.updated_at}`,
       kind: 'event',
-      title: reopened ? 'Evento abierto' : 'Nuevo evento',
+      title: isNew ? 'Nuevo evento' : 'Evento abierto',
       body: row.location_label?.trim() ? `${row.title} · ${row.location_label.trim()}` : row.title,
       created_at: row.updated_at,
     });

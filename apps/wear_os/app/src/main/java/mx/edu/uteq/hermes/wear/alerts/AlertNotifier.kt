@@ -17,7 +17,7 @@ import mx.edu.uteq.hermes.wear.data.WatchAlert
 object AlertNotifier {
     const val CHANNEL_SERVICE = "hermes_service"
     const val CHANNEL_ALERTS = "hermes_alerts"
-    const val CHANNEL_EVENTS = "hermes_events"
+    const val CHANNEL_EVENTS = "hermes_events_v2"
     const val SERVICE_NOTIFICATION_ID = 1
 
     private val ALERT_VIBRATION = longArrayOf(0, 400, 150, 400, 150, 600)
@@ -39,7 +39,7 @@ object AlertNotifier {
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_EVENTS, "Eventos del campus", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL_EVENTS, "Eventos del campus", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Eventos que se abren en el campus."
                 enableVibration(true)
                 vibrationPattern = EVENT_VIBRATION
