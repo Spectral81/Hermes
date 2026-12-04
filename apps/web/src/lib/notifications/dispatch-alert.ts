@@ -120,6 +120,9 @@ export async function dispatchIncidentAlerts(input: DispatchAlertInput): Promise
   }
 
   // WhatsApp: solo SOS/pánico — a TODOS con teléfono.
+  if (isSosIncidentType(input.type) && !isWhatsAppConfigured()) {
+    console.warn('[whatsapp/sos] sin enviar: faltan WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID en Railway');
+  }
   if (isSosIncidentType(input.type) && isWhatsAppConfigured()) {
     if (!isSosWhatsAppReady()) {
       console.warn(

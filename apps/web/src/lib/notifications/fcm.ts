@@ -1,4 +1,5 @@
 import { createSign } from 'crypto';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export interface FcmMessage {
   title: string;
@@ -98,10 +99,25 @@ export async function sendFcmToToken(token: string, message: FcmMessage): Promis
 
   if (!res.ok) {
     const text = await res.text();
+    if (res.status === 404 && text.includes('UNREGISTERED')) {
+      await removeDeadToken(token);
+      return false;
+    }
     console.error('[fcm] send failed', token.slice(0, 12), text);
     return false;
   }
   return true;
+}
+
+/** La app se desinstaló o renovó su token: Firebase ya no lo acepta. */
+async function removeDeadToken(token: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient().from('device_tokens').delete().eq('token', token);
+    if (error) throw new Error(error.message);
+    console.info('[fcm] token vencido eliminado', token.slice(0, 12));
+  } catch (e) {
+    console.error('[fcm] no se pudo eliminar token vencido', token.slice(0, 12), e);
+  }
 }
 
 export async function sendFcmToTokens(
