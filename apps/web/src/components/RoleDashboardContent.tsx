@@ -86,7 +86,10 @@ export function RoleDashboardContent() {
         const { data: adminRows, error: adminErr } = await supabase.rpc('list_incidents_admin');
         let rows = adminRows as Record<string, unknown>[] | null;
         if (adminErr || !rows) {
-          const fallback = await fetch('/api/incidents', { cache: 'no-store' });
+          const fallback = await fetch('/api/incidents', {
+            cache: 'no-store',
+            credentials: 'include',
+          });
           const payload = (await fallback.json()) as Record<string, unknown>[];
           rows = Array.isArray(payload) ? payload : [];
         }

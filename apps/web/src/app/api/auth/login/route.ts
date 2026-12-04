@@ -14,7 +14,8 @@ export async function POST(request: Request) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!url || !key) {
-    return NextResponse.json({ error: 'Faltan variables de Supabase en Railway.' }, { status: 500 });
+    console.error('[auth:login] Missing Supabase configuration');
+    return NextResponse.json({ error: 'Servicio de autenticación no disponible.' }, { status: 500 });
   }
 
   let validHost = false;
@@ -25,8 +26,9 @@ export async function POST(request: Request) {
   }
 
   if (!validHost || !key.startsWith('eyJ')) {
+    console.error('[auth:login] Invalid Supabase configuration');
     return NextResponse.json(
-      { error: 'URL debe ser https://xxxxx.supabase.co (NO .com). Revisa Railway.' },
+      { error: 'Servicio de autenticación no disponible.' },
       { status: 500 },
     );
   }
@@ -93,15 +95,26 @@ export async function POST(request: Request) {
 
   let redirectTo = '/mapa';
   const { data: ensuredProfile, error: ensureError } = await supabase.rpc('ensure_my_profile');
-  let role = (ensuredProfile as { role?: string } | null)?.role ?? null;
+  const ensured = ensuredProfile as { role?: string; active?: boolean } | null;
+  let role = ensured?.role ?? null;
+  let isActive = ensured?.active !== false;
 
-  if ((!role || role === 'estudiante') && user?.id) {
+  if (user?.id) {
     const { data: profileRow } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, active')
       .eq('id', user.id)
       .maybeSingle();
     if (profileRow?.role) role = profileRow.role as string;
+    if (profileRow?.active === false) isActive = false;
+  }
+
+  if (!isActive) {
+    await supabase.auth.signOut();
+    return NextResponse.json(
+      { error: 'Tu cuenta está desactivada. Contacta al administrador.', code: 'account_inactive' },
+      { status: 403 },
+    );
   }
 
   if (isPrivilegedRole(role)) {
@@ -112,6 +125,6 @@ export async function POST(request: Request) {
     ok: true,
     redirectTo,
     role: role ?? 'estudiante',
-    ensureProfileWarning: ensureError?.message ?? null,
+    ensureProfileWarning: ensureError ? 'profile_sync_pending' : null,
   });
 }

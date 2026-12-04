@@ -27,7 +27,7 @@ function normalizeIncident(raw: Record<string, unknown>): Incident {
 }
 
 export async function fetchIncidents(): Promise<Incident[]> {
-  const res = await fetch('/api/incidents', { cache: 'no-store' });
+  const res = await fetch('/api/incidents', { cache: 'no-store', credentials: 'include' });
   const data = await res.json();
   if (!res.ok) throw toError(data);
   return ((data ?? []) as Record<string, unknown>[]).map(normalizeIncident);
@@ -37,6 +37,7 @@ export async function createIncident(input: CreateIncidentInput): Promise<Incide
   const res = await fetch('/api/incidents', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify(input),
   });
   const data = await res.json();
@@ -50,7 +51,10 @@ export async function toggleLike(incidentId: string): Promise<{
   verified: boolean;
   verified_now: boolean;
 }> {
-  const res = await fetch(`/api/incidents/${incidentId}/like`, { method: 'POST' });
+  const res = await fetch(`/api/incidents/${incidentId}/like`, {
+    method: 'POST',
+    credentials: 'include',
+  });
   const data = await res.json();
   if (!res.ok) throw toError(data);
   return {

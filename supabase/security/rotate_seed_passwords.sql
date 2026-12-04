@@ -1,5 +1,5 @@
 -- Rota la contraseña de las cuentas semilla (admin@, robos@, emergencias@,
--- infraestructura@, estudiante@) que en el repositorio usaban "Hermes2026!".
+-- infraestructura@, estudiante@) que anteriormente usaban una contraseña por defecto.
 --
 -- Uso (Supabase -> SQL Editor):
 --   1. Sustituye v_admin_password y v_other_password por contraseñas nuevas, largas y distintas.

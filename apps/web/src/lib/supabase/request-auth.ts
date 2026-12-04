@@ -14,7 +14,9 @@ export async function getRequestUser(request: Request): Promise<User | null> {
       try {
         const admin = createAdminClient();
         const { data, error } = await admin.auth.getUser(token);
-        if (!error && data.user) return data.user;
+        if (!error && data.user) {
+          return data.user.email_confirmed_at ? data.user : null;
+        }
         if (error) {
           console.warn('[auth] admin.getUser(token) failed:', error.message);
         }
@@ -30,7 +32,9 @@ export async function getRequestUser(request: Request): Promise<User | null> {
           auth: { autoRefreshToken: false, persistSession: false },
         });
         const { data, error } = await client.auth.getUser(token);
-        if (!error && data.user) return data.user;
+        if (!error && data.user) {
+          return data.user.email_confirmed_at ? data.user : null;
+        }
         if (error) {
           console.warn('[auth] anon.getUser(token) failed:', error.message);
         }
@@ -42,5 +46,6 @@ export async function getRequestUser(request: Request): Promise<User | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user || !user.email_confirmed_at) return null;
   return user;
 }

@@ -2,10 +2,16 @@ import { NextResponse } from 'next/server';
 import { isUteqEmail } from '@uteq/shared';
 import { getBrevoStatus, isBrevoConfigured, sendBrevoEmail } from '@/lib/notifications/brevo';
 import { buildWelcomeEmailHtml } from '@/lib/notifications/email-templates';
-import { getPublicAppUrl } from '@/lib/config';
+import { getPublicAppUrl, getSafeRequestOrigin } from '@/lib/config';
 import { safeEqual } from '@/lib/security/crypto';
+import { RATE_RULES, enforceRateLimits, getClientIp } from '@/lib/security/rate-limit';
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimits([
+    { rule: RATE_RULES.emailTestIp, identifier: getClientIp(request) },
+  ]);
+  if (limited) return limited;
+
   const secret = process.env.EMAIL_TEST_SECRET?.trim();
   const headerSecret = request.headers.get('x-email-test-secret')?.trim();
 
@@ -36,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Usa un correo @uteq.edu.mx.' }, { status: 400 });
   }
 
-  const appUrl = getPublicAppUrl(new URL(request.url).origin);
+  const appUrl = getPublicAppUrl(getSafeRequestOrigin(request));
   const result = await sendBrevoEmail({
     to: email,
     subject: 'Prueba HERMES UTEQ — correo de diagnóstico',

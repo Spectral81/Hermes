@@ -15,6 +15,13 @@ function isProtectedPath(pathname: string): boolean {
   );
 }
 
+function redirectSafe(target: URL): NextResponse {
+  const res = NextResponse.redirect(target);
+  res.headers.set('Content-Type', 'text/plain; charset=utf-8');
+  res.headers.set('Cache-Control', 'no-store, max-age=0');
+  return res;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!isProtectedPath(pathname)) return NextResponse.next();
@@ -22,7 +29,7 @@ export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
-    return NextResponse.redirect(new URL('/login', request.url));
+    return redirectSafe(new URL('/login', request.url));
   }
 
   let response = NextResponse.next({ request });
@@ -49,7 +56,7 @@ export async function middleware(request: NextRequest) {
   if (!user || !user.email_confirmed_at) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', pathname);
-    return NextResponse.redirect(loginUrl);
+    return redirectSafe(loginUrl);
   }
 
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
@@ -60,10 +67,11 @@ export async function middleware(request: NextRequest) {
       .maybeSingle();
 
     if (!profile || profile.active === false || !PRIVILEGED_ROLES.has(profile.role as string)) {
-      return NextResponse.redirect(new URL('/mapa', request.url));
+      return redirectSafe(new URL('/mapa', request.url));
     }
   }
 
+  response.headers.set('Cache-Control', 'private, no-store, max-age=0');
   return response;
 }
 
